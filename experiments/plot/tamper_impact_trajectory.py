@@ -307,9 +307,9 @@ fig.legend(handles=legend_elements,
 fig.subplots_adjust(top=0.84, bottom=0.08, left=0.15, right=0.99,
                     hspace=0.15)
 DATA.save(fig, "tamper_impact_trajectory")
-print(f"\n── Trajectory plot values ───────────────────────────────")
-print(f"  baseline    : {base_rep['run_tag']}")
-print(f"  unmitigated : {unm_rep['run_tag']}")
-print(f"    t_inject={unm_rep.get('t_inject_s')}s  progress={unm_rep['progress_pct']:.1f}%")
-print(f"  mitigated   : {mit_rep['run_tag']}")
-print(f"    t_inject={mit_rep.get('t_inject_s')}s  t_detect={mit_rep.get('t_detect_s')}s  progress={mit_rep['progress_pct']:.1f}%")
+plot_data.table("Runs drawn (one per scenario)", ["Scenario", "Run", "Attack (s)", "Isolation (s)", "Progress"],
+                [["Baseline", base_rep["run_tag"].split("tamper-impact/")[-1], "-", "-", f"{base_rep['progress_pct']:.1f}%"],
+                 ["Unmitigated", unm_rep["run_tag"].split("tamper-impact/")[-1], f"{unm_rep.get('t_inject_s')}", "-",
+                  f"{unm_rep['progress_pct']:.1f}%"],
+                 ["Mitigated", mit_rep["run_tag"].split("tamper-impact/")[-1], f"{mit_rep.get('t_inject_s')}",
+                  f"{mit_rep.get('t_detect_s')}", f"{mit_rep['progress_pct']:.1f}%"]])

@@ -27,8 +27,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
+import matplotlib.lines as mlines
 import numpy as np
-from matplotlib.patches import ConnectionPatch
 
 import plot_data
 import plot_style
@@ -87,6 +87,7 @@ def draw_row(fig, ax, ax_z, conds, is_bottom, label=None):
     n_values = sorted(conds)
     stats = {n: aggregate(conds[n]) for n in n_values}
     max_top, max_z = 0.0, 0.0
+    rows = []
     for i, n in enumerate(n_values):
         central, (lo, hi) = stats[n]
         bottom = 0.0
@@ -103,8 +104,10 @@ def draw_row(fig, ax, ax_z, conds, is_bottom, label=None):
                      linewidth=1.0, zorder=3)
             zb += central[k] * 1000
         max_z = max(max_z, zb)
-        print(f"{label or '':24s} N={n:3d}  " + "  ".join(f"{k}={central[k] * 1000:.1f}ms" for k in ORDER)
-              + f"  total={central['total']:.3f}s ±{hi:.3f}")
+        rows.append([n, f"{central['sha256'] * 1000:.1f}", f"{central['verifier'] * 1000:.1f}",
+                     f"{central['blockchain']:.3f}", f"{central['total']:.3f}", f"{hi:.3f}"])
+    plot_data.table(f"Attestation time per round{' (' + label + ')' if label else ''}: mean, and SD of the total",
+                    ["N", "Evidence (ms)", "Verification (ms)", "Blockchain (s)", "Total (s)", "SD (s)"], rows)
 
     for a, top, unit in ((ax, max_top * HEADROOM, "s"), (ax_z, max_z * 1.04, "ms")):
         a.set_xticks(range(len(n_values)))
@@ -123,16 +126,26 @@ def draw_row(fig, ax, ax_z, conds, is_bottom, label=None):
         ax.text(0.02, 0.97, label, transform=ax.transAxes, va="top", ha="left",
                 fontsize=plt.rcParams.get("axes.titlesize", 10))
 
-    # The zoomed range, marked on the main panel and joined to the zoom panel.
-    zoom_top_s = max_z / 1000
+    # The zoomed range: shaded behind the bars of the main panel and joined by
+    # two dashed lines to the corners of the zoom panel.
+    zoom_top_s = ax_z.get_ylim()[1] / 1000
     xlim = ax.get_xlim()
-    ax.add_patch(mpatches.Rectangle((xlim[0], 0), xlim[1] - xlim[0], zoom_top_s, linewidth=1.2,
-                                    edgecolor="dimgray", facecolor="gray", alpha=0.10, linestyle="--", zorder=2))
+    ax.add_patch(mpatches.Rectangle((xlim[0], 0), xlim[1] - xlim[0], zoom_top_s, facecolor="gray", alpha=0.15,
+                                    linewidth=0, zorder=1))
+    ax.add_patch(mpatches.Rectangle((xlim[0], 0), xlim[1] - xlim[0], zoom_top_s, fill=False, edgecolor="dimgray",
+                                    linewidth=0.9, linestyle="--", zorder=2))
+    # Two dashed lines from the band's corners toward the zoom panel's corners,
+    # stopped before its y-axis label so they cross no text.
     top_frac = zoom_top_s / ax.get_ylim()[1]
-    for (yl, yr), shrink in (((top_frac, 1.0), 200), ((0.0, 0.0), 30)):
-        fig.add_artist(ConnectionPatch(xyA=(1, yl), coordsA="axes fraction", xyB=(0, yr), coordsB="axes fraction",
-                                       axesA=ax, axesB=ax_z, color="dimgray", linestyle="--", linewidth=0.9,
-                                       zorder=10, shrinkA=4, shrinkB=shrink))
+    renderer = fig.canvas.get_renderer()
+    to_fig = fig.transFigure.inverted()
+    x_stop = to_fig.transform(ax_z.yaxis.get_tightbbox(renderer).p0)[0] - 0.008
+    for y_main, y_zoom in ((top_frac, 1.0), (0.0, 0.0)):
+        x0, y0 = to_fig.transform(ax.transAxes.transform((1, y_main)))
+        x1, y1 = to_fig.transform(ax_z.transAxes.transform((0, y_zoom)))
+        t = (x_stop - x0) / (x1 - x0)
+        fig.add_artist(mlines.Line2D([x0, x_stop], [y0, y0 + t * (y1 - y0)], transform=fig.transFigure,
+                                     color="dimgray", linestyle="--", linewidth=0.9))
 
 
 def main():
@@ -153,7 +166,7 @@ def main():
 
     plot_style.apply(FONT_SCALE)
     fig = plt.figure(figsize=(11, 4.4 * len(rows) + 1.6))
-    gs = fig.add_gridspec(len(rows), 2, width_ratios=[3, 2], hspace=0.12, wspace=0.36, left=0.10, right=0.96,
+    gs = fig.add_gridspec(len(rows), 2, width_ratios=[3, 2], hspace=0.12, wspace=0.45, left=0.10, right=0.96,
                           top=0.84 if len(rows) == 2 else 0.80, bottom=0.12 if len(rows) == 2 else 0.16)
     first = None
     for r, (phase, conds) in enumerate(rows):

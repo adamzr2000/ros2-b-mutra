@@ -93,3 +93,15 @@ def field(name: str, key: str):
     """Integer after key in a condition name: field('N16-SSP10000-K1', 'N') == 16."""
     m = re.search(rf"(?:^|-){key}(\d+)", name)
     return int(m.group(1)) if m else None
+
+
+def table(title: str, headers: list, rows: list):
+    """Prints the values a figure shows, as an aligned table."""
+    cells = [[str(h) for h in headers]] + [[str(c) for c in r] for r in rows]
+    widths = [max(len(r[i]) for r in cells) for i in range(len(headers))]
+    line = lambda r: "  ".join(c.rjust(w) for c, w in zip(r, widths))
+    print(f"\n{title}")
+    print(line(cells[0]))
+    print("  ".join("-" * w for w in widths))
+    for r in cells[1:]:
+        print(line(r))

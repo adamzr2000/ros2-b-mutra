@@ -175,7 +175,21 @@ def protocol_run(phase, n, run_no, rounds_per_robot=10):
         "verifier.csv": (VERIFIER_COLUMNS, sorted(verifier, key=lambda v: v["t_detected_ms"])),
         "resources.csv": (RESOURCE_COLUMNS, resources(containers, t_start, duration, n, secaas_cpu)),
         "rounds.csv": (ROUND_COLUMNS, rounds),
+        "memory.csv": (["t_ms", "robot", "heap_live_mb", "heap_alloc_mb", "gc_cycles"], memory(robots, t_start, duration, n)),
     })
+
+
+def memory(robots, t_start, seconds, n):
+    """Go heap samples per sidecar (GET /memory): live heap after the last collection, allocated now."""
+    rows = []
+    for robot in robots:
+        cycles = 0
+        for s in range(int(seconds)):
+            cycles += int(RNG.random() < 0.05 + 0.002 * n)
+            live = 9 + 0.04 * n + RNG.normal(0, 0.3)
+            rows.append({"t_ms": t_start + 1000 * s, "robot": robot, "heap_live_mb": round(live, 2),
+                         "heap_alloc_mb": round(live + RNG.uniform(0, 12), 2), "gc_cycles": cycles})
+    return rows
 
 
 # ---------------------------------------------------------------- blockchain impact

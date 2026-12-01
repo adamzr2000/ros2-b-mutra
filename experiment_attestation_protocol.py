@@ -43,6 +43,9 @@ Each run is written to experiments/data/attestation-protocol/<phase>/N<n>-SSP<ms
                  judge (juror or SECaaS verdict, candidate not drawn), its
                  steps and total
   resources.csv  resource collectors: one row per second per sidecar and the SECaaS
+  memory.csv     sidecars: one row per second each, the Go heap (live after the last
+                 garbage collection, allocated now): memory in use, which the
+                 resident memory of resources.csv blurs with uncollected garbage
   rounds.csv     chain: one row per round, its blocks, judge and verdict
 Gas and block contents are measured by experiment_blockchain_impact.py.
 
@@ -88,6 +91,7 @@ VERIFIER_COLUMNS = ["round_id", "verifier", "role", "t_detected_ms", "detect_ms"
 ROUND_COLUMNS = ["round_id", "prover", "prove_block", "close_block", "blocks_to_close", "closed_by", "verdict",
                  "votes"]
 RESOURCE_COLUMNS = ["t_ms", "container", "cpu_percent", "mem_mb", "net_rx_kb", "net_tx_kb"]
+MEMORY_COLUMNS = ["t_ms", "robot", "heap_live_mb", "heap_alloc_mb", "gc_cycles"]
 
 # One session for every call: its connections stay open. Each agent is its
 # own host:port, so the pool keeps one per agent (up to 512).
@@ -187,6 +191,14 @@ def call(agent, method, path, **kw):
     r = HTTP.request(method, url(agent, path), timeout=kw.pop("timeout", 10), **kw)
     r.raise_for_status()
     return r.json()
+
+
+def memory_samples(agent):
+    """The sidecar's Go heap samples; none from an image without GET /memory (flagged by the run check)."""
+    try:
+        return call(agent, "GET", "/memory")["memory"]
+    except requests.HTTPError:
+        return []
 
 
 def each(agents, fn):
@@ -379,6 +391,7 @@ def run(phase, args, setup, env, robots, names, record=True, slot=(0, 1)):
         resources += HTTP.get(f"{collector}/results", timeout=30).json()["samples"]
 
     prover = [r for rows in each(robots, lambda a: call(a, "GET", "/results")["prover"]) for r in rows]
+    memory = [dict(m, robot=a[0]) for a, rows in zip(robots, each(robots, memory_samples)) for m in rows]
     verifier = [r for rows in each(robots + [SECAAS], lambda a: call(a, "GET", "/results")["verifier"]) for r in rows]
     data = json.loads(chain("extract", first, last))
     for r in data["rounds"]:
@@ -389,6 +402,9 @@ def run(phase, args, setup, env, robots, names, record=True, slot=(0, 1)):
     ok = len(prover) == n * rounds and all(r["outcome"] == "success" for r in prover)
     problems = check_run(phase, setup, n, rounds, first, last, prover, verifier, resources, data,
                          [c for cs in groups.values() for c in cs])
+    sampled = {m["robot"] for m in memory}
+    if len(sampled) != n:
+        problems.append(f"no memory samples (GET /memory) from {n - len(sampled)} sidecar(s): rebuild the sidecar image")
     closed = {}
     for r in data["rounds"]:
         closed[r["closed_by"] or "open"] = closed.get(r["closed_by"] or "open", 0) + 1
@@ -415,6 +431,7 @@ def run(phase, args, setup, env, robots, names, record=True, slot=(0, 1)):
         "prover.csv": (PROVER_COLUMNS, sorted(prover, key=lambda r: r.get("t_sent_ms", 0))),
         "verifier.csv": (VERIFIER_COLUMNS, sorted(verifier, key=lambda r: r["t_detected_ms"])),
         "resources.csv": (RESOURCE_COLUMNS, sorted(resources, key=lambda r: r["t_ms"])),
+        "memory.csv": (MEMORY_COLUMNS, sorted(memory, key=lambda r: r["t_ms"])),
         "rounds.csv": (ROUND_COLUMNS, data["rounds"]),
     }, meta)
     print(f"   → {os.path.relpath(path, ROOT)}")

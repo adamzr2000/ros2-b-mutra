@@ -365,7 +365,6 @@ fi
 # timings) and keep a neighbour entry for each of its containers.
 ROBOT_MEM_MB=150      # dummy robot + sidecar, with margin (sidecar ~60 MB)
 REMOTE_MEM_SPARE_MB=2048
-MIN_GC_THRESH3=8192
 check_remote_host() {
   local host="$1" user="$2" robots="$3" out avail gc
   if ! out=$(run_remote "$host" "$user" \
@@ -374,14 +373,17 @@ check_remote_host() {
     exit 1
   fi
   avail=$(sed -n 1p <<< "$out"); gc=$(sed -n 2p <<< "$out")
+  # The neighbour (ARP) table is shared by all containers, and every robot's
+  # ROS 2 discovery reaches every other robot: entries grow with robots^2.
+  local min_gc=$(( 2 * robots * robots > 8192 ? 2 * robots * robots : 8192 ))
   local need=$(( robots * ROBOT_MEM_MB + REMOTE_MEM_SPARE_MB ))
   if (( avail < need )); then
     echo "❌ $host: ${avail} MB available, $robots robots need ${need} MB. Is another stack or job running there?"
     exit 1
   fi
-  if (( gc < MIN_GC_THRESH3 )); then
-    echo "❌ $host: net.ipv4.neigh.default.gc_thresh3=$gc, at least $MIN_GC_THRESH3 needed for $robots robots. On $host:"
-    echo "   sudo sysctl -w net.ipv4.neigh.default.gc_thresh1=2048 net.ipv4.neigh.default.gc_thresh2=4096 net.ipv4.neigh.default.gc_thresh3=8192"
+  if (( gc < min_gc )); then
+    echo "❌ $host: net.ipv4.neigh.default.gc_thresh3=$gc, at least $min_gc needed for $robots robots. On $host:"
+    echo "   sudo sysctl -w net.ipv4.neigh.default.gc_thresh1=8192 net.ipv4.neigh.default.gc_thresh2=32768 net.ipv4.neigh.default.gc_thresh3=65536"
     exit 1
   fi
   echo "✅ $host: ${avail} MB available (${need} MB needed), gc_thresh3=$gc"

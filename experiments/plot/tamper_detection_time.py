@@ -106,9 +106,7 @@ ax1.set_axisbelow(True)
 
 plt.subplots_adjust(left=0.11, right=0.89, top=0.97, bottom=0.13)
 detection.save(fig, "tamper_detection_time")
-print(f"\n── TTD+IFE plot values ──────────────────────────────────")
-print(f"  {'SSP(s)':<8} {'TTD mean':>10} {'TTD min':>9} {'TTD max':>9} {'IFE mean':>10} {'IFE sd':>8}")
-print(f"  {'-'*58}")
-for s, tm, tmin, tmax, im, isd in zip(
-        SSP_S, ttd_means, ttd_mins, ttd_maxs, ife_means, ife_sds):
-    print(f"  {s:<8} {tm:>10.2f} {tmin:>9.2f} {tmax:>9.2f} {im:>10.3f} {isd:>8.3f}")
+plot_data.table("Time to detection (bars) and formation error until isolation (line)",
+                ["SSP (s)", "TTD mean (s)", "TTD min (s)", "TTD max (s)", "Formation error (m·s)"],
+                [[f"{s:g}", f"{tm:.2f}", f"{tmin:.2f}", f"{tmax:.2f}", "-" if np.isnan(im) else f"{im:.2f}"]
+                 for s, tm, tmin, tmax, im in zip(SSP_S, ttd_means, ttd_mins, ttd_maxs, ife_means)])

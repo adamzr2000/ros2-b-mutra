@@ -38,7 +38,7 @@ def wilson(k, n, z=1.96):
     d = 1 + z * z / n
     c = (p + z * z / (2 * n)) / d
     h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return c - h, c + h
+    return max(0.0, c - h), min(1.0, c + h)
 
 
 def main():
@@ -62,6 +62,7 @@ def main():
     ax.plot([X_LIM[0], 1, 1, X_LIM[1]], [0, 0, 1, 1], color=C_MODE["fixed"], lw=1.2, ls="--",
             label="theory, fixed interval")
     keys = sorted(points, key=lambda k: (k[0] != "exp", k[1] or 0))
+    shown = {}                       # curve -> ratio -> "k/n = rate [95% CI]"
     for i, (mode, ssp) in enumerate(keys):
         by_ratio = points[(mode, ssp)]
         r = sorted(by_ratio)
@@ -74,7 +75,13 @@ def main():
         ax.errorbar([q * shift for q in r], rate, yerr=[np.subtract(rate, lo), np.subtract(hi, rate)],
                     color=C_MODE[mode], marker=MARKER[mode], ms=7, lw=0, elinewidth=1.2, capsize=3,
                     label=f"{what} (n = {min(n)} per point)")
-        print(what + ": " + "  ".join(f"{q:g}: {a}/{b}" for q, a, b in zip(r, k, n)))
+        shown[what] = {q: f"{a}/{b} = {a / b:.0%} [{l:.0%}, {h:.0%}]" for q, a, b, l, h in zip(r, k, n, lo, hi)}
+
+    ratios = sorted({q for row in shown.values() for q in row})
+    plot_data.table("Detected attacks: detected/trials = share [95% Wilson interval]",
+                    ["Duration (SSP)"] + list(shown) + ["Theory, random", "Theory, fixed"],
+                    [[f"{q:g}"] + [shown[c].get(q, "-") for c in shown]
+                     + [f"{1 - np.exp(-q):.0%}", "100%" if q >= 1 else "0%"] for q in ratios])
 
     ax.set_xscale("log")
     ax.set_xlim(*X_LIM)

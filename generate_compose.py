@@ -290,6 +290,9 @@ def generate_attestation_yml(n: int, start: int = 1, config_dir: str = "./config
         sidecar_lines = [
             f"  robot{i}-sidecar:",
             f"    container_name: robot{i}-sidecar",
+            # A sidecar exits when it cannot reach Besu at startup (e.g. while
+            # many containers start at once): Docker starts it again.
+            f"    restart: on-failure:5",
             f"    image: {sidecar_image}",
             f"    environment:",
             f"      - CONFIG_PATH=/config/robot{i}.json",
@@ -357,6 +360,9 @@ def generate_attestation_remote_yml(n_start: int, n_end: int, config_dir: str = 
         lines += [
             f"  robot{i}-sidecar:",
             f"    container_name: robot{i}-sidecar",
+            # A sidecar exits when it cannot reach Besu at startup (e.g. while
+            # many containers start at once): Docker starts it again.
+            f"    restart: on-failure:5",
             f"    image: {sidecar_image}",
             f"    environment:",
             f"      - CONFIG_PATH=/config/robot{i}.json",

@@ -1,5 +1,5 @@
-// Package results keeps the timing rows of this agent, served by GET /results
-// and cleared by DELETE /results. Durations use the monotonic clock of this
+// Package results keeps the timing rows of this agent, served by GET /results,
+// and its memory samples, served by GET /memory; DELETE /results clears both. Durations use the monotonic clock of this
 // process; t_*_ms fields are Unix wall-clock times, to order rows only.
 package results
 
@@ -68,10 +68,12 @@ func Snapshot() ([]Prover, []Verifier) {
 	return append([]Prover{}, prover...), append([]Verifier{}, verifier...)
 }
 
+// Clear drops the rows and the memory samples recorded so far.
 func Clear() {
 	mu.Lock()
 	prover, verifier = nil, nil
 	mu.Unlock()
+	clearMemory()
 }
 
 // Ms is d in milliseconds, to the microsecond.

@@ -25,7 +25,8 @@ script `experiment_<name>.py` whose data goes to `experiments/data/<name>/`.
   - Never run an experiment on d-mutra while a Gazebo one runs on nextnet: the lock is per host.
 - Robots: at most 100 (one agent account each), all on nextnet. With `--remote`, `start.sh`
   refuses to start if nextnet lacks memory (~150 MB per robot + 2 GB) or its neighbour table
-  is too small (`gc_thresh3` < 8192; it prints the `sysctl` to apply).
+  is too small (`gc_thresh3` < 2 x robots^2, at least 8192: every robot's ROS 2 discovery reaches
+  every other robot; it prints the `sysctl` to apply). For 100 robots set it to 65536 for good.
 
 ## 1. Attestation protocol: latency and resources (~40 min per N)
 
@@ -101,7 +102,7 @@ In `experiments/plot/`, one script per figure named after its experiment, readin
 |---|---|
 | 1 | `attestation_protocol_latency.py`, `attestation_protocol_resources.py`, `attestation_protocol_resources_timeline.py` |
 | 2 | `robot_impact_tf_interval.py` |
-| 3 | `blockchain_impact.py` |
+| 3 | `blockchain_impact.py` (ledger growth per year), `blockchain_impact_table.py` (optional LaTeX table: per day, month, year) |
 | 4 | `attestation_sc_gas_table.py` |
 | 5 + 6 | `tamper_detection_time.py`, `tamper_impact_formation_error.py`, `tamper_impact_trajectory.py` |
 | 7 | `toctou_detection.py` |

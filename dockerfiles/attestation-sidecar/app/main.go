@@ -273,6 +273,8 @@ func main() {
 		os.Exit(1)
 	}
 	defer bcClient.Close()
+	// Go heap samples for GET /memory, one per second.
+	go results.SampleMemory(time.Second, nil)
 	// New blocks are notified over WebSocket; without one, polled.
 	bcClient.FollowHeads(cfg.Agent.EthWSURL, time.Duration(cfg.EventPollInterval*float64(time.Second)))
 
@@ -366,6 +368,11 @@ func main() {
 	r.GET("/results", func(c *gin.Context) {
 		prover, verifier := results.Snapshot()
 		c.JSON(200, gin.H{"prover": prover, "verifier": verifier})
+	})
+
+	// GET /memory: Go heap samples (one per second) since the last DELETE /results.
+	r.GET("/memory", func(c *gin.Context) {
+		c.JSON(200, gin.H{"memory": results.MemorySnapshot()})
 	})
 
 	r.DELETE("/results", func(c *gin.Context) {

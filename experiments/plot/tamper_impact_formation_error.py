@@ -127,14 +127,8 @@ ax.grid(axis="both", **plot_style.GRID_KW)
 fig.tight_layout()
 DATA.save(fig, "tamper_impact_formation_error")
 
-checkpoints = list(range(int(T_LO), int(T_HI) + 1, 2))   # every 2 s
-print(f"\n── FE values shown in plot (t={T_LO:.0f}–{T_HI:.0f}s, every 2s) ────")
-print(f"  {'t(s)':<6}  {'Baseline(mm)':>14}  {'Unmitigated(m)':>16}  {'Mitigated(m)':>14}")
-print(f"  {'-'*56}")
-for tp in checkpoints:
-    fb = float(np.interp(tp, t_base, fe_base)) * 1000
-    fu = float(np.interp(tp, t_unm,  fe_unm))
-    fm = float(np.interp(tp, t_mit,  fe_mit))
-    det_marker = f"  ← det@{t_det_rel:.1f}s" if abs(tp - t_det_rel) < 1.5 else ""
-    print(f"  {tp:<6}  {fb:>14.1f}  {fu:>16.4f}  {fm:>14.4f}{det_marker}")
-print(f"\n  peak mitigated: {fe_peak:.4f} m @ t={t_peak:.1f}s")
+plot_data.table(f"Formation error (m), every 2 s after the attack; isolation at {t_det_rel:.1f} s, "
+                f"peak {fe_peak:.3f} m at {t_peak:.1f} s",
+                ["Time (s)", "No attack", "Unmitigated", "Mitigated"],
+                [[tp, f"{np.interp(tp, t_base, fe_base):.3f}", f"{np.interp(tp, t_unm, fe_unm):.3f}",
+                  f"{np.interp(tp, t_mit, fe_mit):.3f}"] for tp in range(int(T_LO), int(T_HI) + 1, 2)])

@@ -40,13 +40,13 @@ def _ecdf(iv: np.ndarray):
     return xs, ys
 
 
-def _print_stats(label: str, iv: np.ndarray) -> None:
+PERCENTILES = [0.1, 25, 50, 75, 80, 95, 99.9]   # the curves at these ECDF levels (axis: p0.1-p99.9, inset p80-p95)
+
+
+def _row(label: str, iv: np.ndarray) -> list:
     if iv.size == 0:
-        print(f"[{label}]  no data")
-        return
-    p25, p50, p75, p95, p99 = np.percentile(iv, [25, 50, 75, 95, 99])
-    print(f"[{label}]  n={iv.size:,}  mean={iv.mean():.3f}  std={iv.std():.3f}  p25={p25:.3f}  p50={p50:.3f}  "
-          f"p75={p75:.3f}  p95={p95:.3f}  p99={p99:.3f}  max={iv.max():.3f}  (ms)")
+        return [label, 0] + ["-"] * len(PERCENTILES)
+    return [label, f"{iv.size:,}"] + [f"{v:.3f}" for v in np.percentile(iv, PERCENTILES)]
 
 
 def main():
@@ -55,13 +55,15 @@ def main():
     if "baseline" not in conds:
         raise SystemExit("no baseline runs")
     iv_baseline = _intervals_ms(conds["baseline"])
-    _print_stats("baseline", iv_baseline)
+    rows = [_row("No attestation", iv_baseline)]
 
     ssp_data = []
     for ssp_ms, label in zip(SSP_MS_LIST, SSP_LABELS):
         iv = _intervals_ms(conds.get(f"SSP{ssp_ms}", []))
-        _print_stats(f"SSP={ssp_ms}ms", iv)
+        rows.append(_row(f"SSP = {label} s", iv))
         ssp_data.append((label, iv))
+    plot_data.table("/tf inter-arrival time (ms) at ECDF levels", ["Curve", "Intervals"]
+                    + [f"p{p:g}" for p in PERCENTILES], rows)
 
     # ── x-axis zoom: p0.1 – p99.9 of all data combined ────────────────────────
     all_iv = np.concatenate(
