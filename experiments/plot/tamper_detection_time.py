@@ -1,84 +1,56 @@
 #!/usr/bin/env python3
 """
-TTD (bars) + IFE (line) combined plot — D-MUTRA mitigated attack scenarios.
+Time to detection (bars) and cumulative formation error (line) by SSP.
 
-Left y-axis  (green, bars):  Time to Detection from tamper-detection CSVs.
-Right y-axis (red, line):    Cumulative Formation Error from formation-v4.
-X-axis: SSP in seconds, low→high (5 → 60 s).
-Axis labels and tick values coloured to match their metric.
+Left axis:  time from tampering to the failure verdict on chain
+            (experiment_tamper_detection.py: latency_ms of the detected trials
+            of tamper-detection/SSP<ms>/run*; bars: mean, error bars: min-max).
+Right axis: formation error integrated from the attack to the isolation of
+            the robot (experiment_tamper_impact.py: ife_compromise of
+            tamper-impact/mitigated-SSP<ms>/run*/metrics.json; mean). Only the
+            SSPs with a mitigated scenario have a point.
+
+    python3 tamper_detection_time.py [--data DIR]
 """
-
-import csv, glob, json, re
-from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
-
 import numpy as np
-import seaborn as sns
+
+import plot_data
 import plot_style
 
-SCRIPT_DIR    = Path(__file__).parent
-TAMPER_DIR    = SCRIPT_DIR.parent / "data" / "tamper-detection" / "results" / "state_publisher"
-FORMATION_DIR = SCRIPT_DIR.parent / "data" / "formation-v4"
-OUT_PDF       = SCRIPT_DIR / "lineplot_ttd_ife.pdf"
-
 FONT_SCALE = 1.8
-
-C_TTD      = "#2C7FB8"   # blue       — TTD bars border (left axis)
-C_TTD_FILL = "#B7D8EE"   # light blue — TTD bar fill
-C_IFE      = "#E6862A"   # orange     — IFE line (right axis)
-
+C_TTD = "#2C7FB8"        # blue: time to detection (left axis)
+C_TTD_FILL = "#B7D8EE"
+C_IFE = "#E6862A"        # orange: formation error (right axis)
 BAR_W = 0.5
-
-SSP_S = [60, 30, 20, 10, 5]   # high → low
 
 plot_style.apply(FONT_SCALE)
 
+detection = plot_data.Data("tamper-detection")
+impact = plot_data.Data("tamper-impact")
+ttd_raw, ife_raw = {}, {}
+for name, runs in detection.conditions().items():
+    s = plot_data.field(name, "SSP") / 1000
+    ttd_raw[s] = [int(t["latency_ms"]) / 1000 for r in runs for t in r.csv("trials.csv") if t["detected"] == "1"]
+for name, runs in impact.conditions().items():
+    if name.startswith("mitigated-"):
+        s = plot_data.field(name, "SSP") / 1000
+        ife_raw[s] = [r.json("metrics.json")["ife_compromise"] for r in runs]
+detection.synthetic |= impact.synthetic
+SSP_S = sorted(ttd_raw, reverse=True)        # high -> low
+if not SSP_S:
+    raise SystemExit("no tamper-detection trials")
 
-def _darken(color, f=0.65):
-    return tuple(c * f for c in mcolors.to_rgb(color))
-
-
-# ── Data loading ───────────────────────────────────────────────────────────────
-def load_ttd():
-    raw = {}
-    for f in sorted(TAMPER_DIR.glob("SSP*ms-batch*.csv")):
-        with f.open() as fh:
-            for row in csv.DictReader(fh):
-                if row["detected"] == "1" and row["latency_s"]:
-                    s = int(row["ssp_ms"]) // 1000
-                    if s in SSP_S:
-                        raw.setdefault(s, []).append(float(row["latency_s"]))
-    return raw
-
-
-def load_ife():
-    raw = {}
-    for f in glob.glob(str(FORMATION_DIR / "metrics-mitigated-ssp*.json")):
-        d = json.load(open(f))
-        m = re.match(r"mitigated-ssp(\d+)-r\d+", d["run_tag"])
-        if not m:
-            continue
-        s = int(m.group(1)) // 1000
-        if s in SSP_S and d.get("ife_compromise") is not None:
-            raw.setdefault(s, []).append(d["ife_compromise"])
-    return raw
-
-
-ttd_raw = load_ttd()
-ife_raw = load_ife()
-
-x      = np.arange(len(SSP_S), dtype=float)
-labels = [str(s) for s in SSP_S]
-
-ife_means = np.array([np.mean(ife_raw.get(s, [np.nan])) for s in SSP_S])
-ife_sds   = np.array([np.std(ife_raw.get(s,  [np.nan])) for s in SSP_S])
-ttd_means = np.array([np.mean(ttd_raw.get(s, [np.nan])) for s in SSP_S])
-ttd_mins  = np.array([min(ttd_raw.get(s,     [np.nan])) for s in SSP_S])
-ttd_maxs  = np.array([max(ttd_raw.get(s,     [np.nan])) for s in SSP_S])
+x = np.arange(len(SSP_S), dtype=float)
+labels = [f"{s:g}" for s in SSP_S]
+ife_means = np.array([np.mean(ife_raw[s]) if s in ife_raw else np.nan for s in SSP_S])
+ife_sds = np.array([np.std(ife_raw[s]) if s in ife_raw else np.nan for s in SSP_S])
+ttd_means = np.array([np.mean(ttd_raw[s]) for s in SSP_S])
+ttd_mins = np.array([min(ttd_raw[s]) for s in SSP_S])
+ttd_maxs = np.array([max(ttd_raw[s]) for s in SSP_S])
 
 # ── Figure ─────────────────────────────────────────────────────────────────────
 fig, ax1 = plt.subplots(figsize=(7.5, 4.8))
@@ -91,8 +63,9 @@ ax1.errorbar(x, ttd_means, yerr=[ttd_means - ttd_mins, ttd_maxs - ttd_means], fm
              color="black", elinewidth=1.3, capsize=4, capthick=1.3, zorder=4)
 
 # ── IFE line — right, red ────────────────────────────────────────────────────
-ax2.plot(x, ife_means, color=C_IFE, linewidth=2.0, zorder=4)
-ax2.plot(x, ife_means, "o",
+has_ife = ~np.isnan(ife_means)
+ax2.plot(x[has_ife], ife_means[has_ife], color=C_IFE, linewidth=2.0, zorder=4)
+ax2.plot(x[has_ife], ife_means[has_ife], "o",
          color=C_IFE, markersize=8,
          markerfacecolor=C_IFE, markeredgecolor=C_IFE, 
          zorder=6)
@@ -125,15 +98,14 @@ ax1.set_xticklabels(labels)
 ax1.set_xlim(-0.55, x[-1] + 0.55)
 
 # ── Axis Limits ────────────────────────────────────────────────────────────────
-ax1.set_ylim(0, 75)   # TTD limits (bars stretch higher to fill space)
-ax2.set_ylim(0, 35)   # IFE limits (line compresses lower below bars)
+ax1.set_ylim(0, np.nanmax(ttd_maxs) * 1.12)
+ax2.set_ylim(0, (np.nanmax(ife_means) if has_ife.any() else 1) * 2.4)   # the line below the bars
 
 ax1.grid(axis="y", **plot_style.GRID_KW)
 ax1.set_axisbelow(True)
 
 plt.subplots_adjust(left=0.11, right=0.89, top=0.97, bottom=0.13)
-fig.savefig(OUT_PDF, bbox_inches="tight")
-print(f"Saved → {OUT_PDF}")
+detection.save(fig, "tamper_detection_time")
 print(f"\n── TTD+IFE plot values ──────────────────────────────────")
 print(f"  {'SSP(s)':<8} {'TTD mean':>10} {'TTD min':>9} {'TTD max':>9} {'IFE mean':>10} {'IFE sd':>8}")
 print(f"  {'-'*58}")

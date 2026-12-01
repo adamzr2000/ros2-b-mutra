@@ -13,13 +13,13 @@ rpc-http-port=8545
 rpc-http-cors-origins=["*"]
 # Each sidecar keeps 2-3 connections and robots are spread over the 4 nodes:
 # at 128 robots a node needs about 100, above Besu's default of 80.
-rpc-http-max-active-connections=400
+rpc-http-max-active-connections=1024
 rpc-ws-enabled=true
 rpc-ws-host="0.0.0.0"
 rpc-ws-port=8546
 rpc-ws-api=["ETH","NET","WEB3"]
 # One subscription per sidecar, robots spread over the 4 nodes.
-rpc-ws-max-active-connections=400
+rpc-ws-max-active-connections=1024
 
 # metrics (scraped by Prometheus with ./start.sh --dashboards)
 metrics-enabled=true

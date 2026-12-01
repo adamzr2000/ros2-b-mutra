@@ -34,8 +34,8 @@ trials.csv is filled as the trials go (in .runNN.tmp/ until the point ends).
 One experiment runs at a time; Ctrl-C or an error stops every point, the
 robots are restored by tamper.sh itself, and the robots stop.
 
-Example (~2 h):
-  python3 experiment_toctou.py --trials 20
+Example (~1.5 h):
+  python3 experiment_toctou.py
 """
 
 import argparse
@@ -261,10 +261,10 @@ def point_dir(name):
 def main():
     env = read_env()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--ssp", default="5000,20000", help="SSPs in ms (default: 5000,20000)")
+    p.add_argument("--ssp", default="10000", help="SSPs in ms (default: 10000)")
     p.add_argument("--modes", default="fixed,exp", help="measurement schedules among fixed, exp (default: fixed,exp)")
     p.add_argument("--ratios", default="0.05,0.1,0.25,0.5,1,2", help="tau/SSP values (default: 0.05,0.1,0.25,0.5,1,2)")
-    p.add_argument("--trials", type=int, default=20, help="trials per ratio and point (default: 20)")
+    p.add_argument("--trials", type=int, default=40, help="trials per ratio and point (default: 40)")
     args = p.parse_args()
     ssps = [int(s) for s in args.ssp.split(",")]
     modes = args.modes.split(",")

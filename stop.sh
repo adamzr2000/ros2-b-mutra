@@ -10,7 +10,7 @@ PROJECT_NAME="ros2-b-mutra"
 # Remote hosts: same variables and defaults as start.sh
 REMOTE1_HOST="${REMOTE1_HOST:-10.5.1.20}"
 REMOTE1_USER="${REMOTE1_USER:-nextnet}"
-REMOTE1_LIMIT=64
+REMOTE1_LIMIT=100
 REMOTE2_HOST="${REMOTE2_HOST:-}"   # set when a second remote host is available
 REMOTE2_USER="${REMOTE2_USER:-nextnet}"
 REMOTE_DIR="~/ros2-b-mutra"

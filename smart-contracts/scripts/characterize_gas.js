@@ -28,11 +28,11 @@
 const { ethers, network } = require("hardhat");
 
 const env = (k, d) => (process.env[k] ? process.env[k] : d);
-const AGENTS = env("AGENTS", "4,8,16,32,64,128").split(",").map(Number);
+const AGENTS = env("AGENTS", "4,10,25,50,100,200").split(",").map(Number);
 const ROUNDS = Number(env("ROUNDS", "20"));
 const FAILURES = Number(env("FAILURES", "5"));
 const FRACTIONS = env("ELIGIBLE", "1,0.5,0.25").split(",").map(Number);
-const FRACTION_AGENTS = Number(env("FRACTION_AGENTS", "64"));
+const FRACTION_AGENTS = Number(env("FRACTION_AGENTS", "100"));
 const JURY_SIZE = Number(env("JURY_SIZE", "2"));
 const JURY_THRESHOLD = Number(env("JURY_THRESHOLD", "2"));
 const JURY_TIMEOUT = Number(env("JURY_TIMEOUT_BLOCKS", "5"));

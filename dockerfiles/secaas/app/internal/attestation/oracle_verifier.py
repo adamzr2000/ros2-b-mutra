@@ -16,6 +16,9 @@ from app.internal.blockchain.event_watcher import EventWatcher
 from app.internal.utils import helpers
 from app.internal import results
 
+SECAAS_ATTEMPTS = 3  # tries per round before it is recorded as an error
+
+
 def _should_stop(stop_event):
     return bool(stop_event and stop_event.is_set())
 
@@ -24,14 +27,17 @@ def process_secaas_attestation(
     attestation_id: str,
     detected: dict,
     stop_event: Optional[threading.Event] = None,
-):
+    retries: int = 0,
+) -> bool:
     """detected: when the event was seen, t_ms (Unix ms), t (perf_counter)
     and detect_ms (its block imported -> seen, None when not known). A verdict
-    sent, or tried, is recorded as a row."""
+    sent, or tried, is recorded as a row. retries: earlier attempts at this
+    round that failed before its verdict. Returns False when this attempt
+    failed before the verdict too (the caller tries again), else True."""
     log_prefix = f"[SECaaS-{helpers.short_att_id(attestation_id)}]"
     row = {"round_id": attestation_id, "verifier": "secaas", "role": "secaas",
            "t_detected_ms": detected["t_ms"], "detect_ms": detected["detect_ms"],
-           "queue_ms": results.ms_since(detected["t"])}
+           "queue_ms": results.ms_since(detected["t"]), "retries": retries}
 
     def record(outcome):
         row["outcome"] = outcome
@@ -53,17 +59,17 @@ def process_secaas_attestation(
             signatures_dict = app.state.db_client.get_ref_signatures(agent_address)
             if not signatures_dict:
                 error(f"{log_prefix} Agent '{agent_address}' not found in Database.")
-                return
+                return True
             ref_hash = signatures_dict["combined_hash"]
 
         if not blockchain_client.is_verifier_agent(attestation_id):
             if anchored:
                 # V2 and V3 announce a cycle to the SECaaS only when it verifies it.
                 info(f"{log_prefix} Cycle already closed, nothing to do")
-                return
+                return True
             info(f"{log_prefix} Prover ref. measurement sent to the smart contract")
             blockchain_client.submit_reference(attestation_id, ref_hash, wait=should_wait)
-            return
+            return True
         row["check_ms"] = results.ms_since(t_check)
 
         log_prefix = f"[Verifier-{helpers.short_att_id(attestation_id)}]"
@@ -90,7 +96,7 @@ def process_secaas_attestation(
             # No verdict without a reference to compare against.
             error(f"{log_prefix} Failed to derive rolling reference (K={iter_count}): {ex}")
             record("error")
-            return
+            return True
 
         def _strip0x(s: str) -> str:
             return s[2:] if s.lower().startswith("0x") else s
@@ -115,6 +121,7 @@ def process_secaas_attestation(
                     raise
         row["send_ms"] = results.ms_since(t0)
         record("sent")
+        return True
 
     except Exception as e:
         error(f"Error while processing attestation '{attestation_id}': {e}")
@@ -122,6 +129,8 @@ def process_secaas_attestation(
         debug(traceback.format_exc())
         if "verdict" in row:
             record("error")
+            return True
+        return False  # failed before the verdict: the caller tries again
 
 def run_expiry_logic(app: FastAPI, stop_event: Optional[threading.Event] = None):
     """V3: expire the jury cycles still waiting for votes after the jury timeout.
@@ -232,7 +241,20 @@ def run_secaas_logic(app: FastAPI, stop_event: Optional[threading.Event] = None)
                 continue
             try:
                 info(f"Processing attestation '{attestation_id}'")
-                process_secaas_attestation(app, attestation_id, detected, stop_event=stop_event)
+                # A round failing before its verdict (a call to the node
+                # under load) is tried again: nothing else would judge it.
+                for retries in range(SECAAS_ATTEMPTS):
+                    if retries:
+                        warn(f"Retrying round '{attestation_id}' ({retries}/{SECAAS_ATTEMPTS - 1})")
+                        time.sleep(1)
+                    if process_secaas_attestation(app, attestation_id, detected, stop_event=stop_event,
+                                                  retries=retries):
+                        break
+                else:
+                    error(f"Round '{attestation_id}' not judged after {SECAAS_ATTEMPTS} attempts")
+                    results.add({"round_id": attestation_id, "verifier": "secaas", "role": "secaas",
+                                 "t_detected_ms": detected["t_ms"], "retries": SECAAS_ATTEMPTS,
+                                 "total_ms": results.ms_since(detected["t"]), "outcome": "error"})
             except Exception as e:
                 error(f"Error processing {attestation_id}: {e}")
             finally:

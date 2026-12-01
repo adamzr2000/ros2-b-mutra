@@ -63,7 +63,6 @@ SECAAS = ("secaas", "localhost", 8000)
 RESOURCES = "http://localhost:6000"  # the validators run on this host
 VALIDATORS = [f"quorum-test-network-validator{i}-1" for i in range(1, 5)]
 ROBOTS_BASE_PORT = 8001
-REMOTE1_LIMIT = 64
 ADMIN_KEYS = [os.path.join(ROOT, "blockchain/quorum-test-network/config/nodes", v, "accountPrivateKey")
               for v in ("validator2", "validator3")]
 
@@ -100,7 +99,8 @@ def deployed_robots(env):
     if env.get("DEPLOY_MODE") != "remote":
         hosts = ["localhost"] * n
     else:
-        hosts = [env["REMOTE1_HOST"] if i <= REMOTE1_LIMIT else env["REMOTE2_HOST"] for i in range(1, n + 1)]
+        limit = int(env.get("REMOTE1_LIMIT", 100))  # robots 1..limit on REMOTE1_HOST, the others on REMOTE2_HOST
+        hosts = [env["REMOTE1_HOST"] if i <= limit else env["REMOTE2_HOST"] for i in range(1, n + 1)]
     return [(f"robot{i}", hosts[i - 1], ROBOTS_BASE_PORT + i - 1) for i in range(1, n + 1)]
 
 

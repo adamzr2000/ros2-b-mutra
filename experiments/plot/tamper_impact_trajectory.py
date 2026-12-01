@@ -17,13 +17,9 @@ from matplotlib.patches import Patch
 from matplotlib.ticker import MultipleLocator
 import numpy as np
 import pandas as pd
-import seaborn as sns
+import plot_data
 import plot_style
 
-SCRIPT_DIR  = Path(__file__).parent
-DATA_SUBDIR = "formation-v4"
-DATA_DIR    = SCRIPT_DIR.parent / "data" / DATA_SUBDIR
-OUT_PDF     = SCRIPT_DIR / "formation_impact_trajectory.pdf"
 
 FONT_SCALE  = 1.5
 SSP_PICK    = 10
@@ -52,22 +48,28 @@ plot_style.apply(FONT_SCALE)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
-def scenario_key(tag):
-    m = re.match(r"(baseline|unmitigated|mitigated)(?:-ssp(\d+))?-r(\d+)", tag)
+DATA = plot_data.Data("tamper-impact")
+
+
+def scenario_key(name):
+    m = re.match(r"(baseline|unmitigated|mitigated)(?:-SSP(\d+))?$", name)
     return m.group(1), (int(m.group(2)) // 1000 if m.group(2) else None)
 
 
 def load_metrics():
+    """{(scenario, SSP s or None): [metrics.json of each run, run_tag = its folder]}."""
     out = {}
-    for f in glob.glob(str(DATA_DIR / "metrics-*.json")):
-        d = json.load(open(f))
-        out.setdefault(scenario_key(d["run_tag"]), []).append(d)
+    for name, runs in DATA.conditions().items():
+        for run in runs:
+            d = run.json("metrics.json")
+            d["run_tag"] = str(run.path)
+            out.setdefault(scenario_key(name), []).append(d)
     return out
 
 
 def has_yaw(tag):
     """True if the CSV for this run contains real yaw columns."""
-    p = DATA_DIR / f"formation-{tag}.csv"
+    p = Path(tag) / "formation.csv"
     if not p.exists():
         return False
     with open(p) as f:
@@ -87,7 +89,7 @@ def representative(reps, key="ife_compromise", prefer_yaw=False):
 
 
 def load_csv(tag):
-    return pd.read_csv(DATA_DIR / f"formation-{tag}.csv")
+    return pd.read_csv(Path(tag) / "formation.csv")
 
 
 def robot_pos_at(df, t_s, robot):
@@ -304,8 +306,7 @@ fig.legend(handles=legend_elements,
 
 fig.subplots_adjust(top=0.84, bottom=0.08, left=0.15, right=0.99,
                     hspace=0.15)
-fig.savefig(OUT_PDF, bbox_inches="tight")
-print(f"Saved → {OUT_PDF}")
+DATA.save(fig, "tamper_impact_trajectory")
 print(f"\n── Trajectory plot values ───────────────────────────────")
 print(f"  baseline    : {base_rep['run_tag']}")
 print(f"  unmitigated : {unm_rep['run_tag']}")

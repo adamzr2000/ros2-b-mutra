@@ -11,10 +11,10 @@ PROJECT_NAME="ros2-b-mutra"   # one Compose project for every stack
 # environment; stop.sh reads the same variables.
 REMOTE1_HOST="${REMOTE1_HOST:-10.5.1.20}"
 REMOTE1_USER="${REMOTE1_USER:-nextnet}"
-REMOTE1_LIMIT=64    # robots 1..64 on remote1
+REMOTE1_LIMIT=100   # robots 1..100 on remote1
 REMOTE2_HOST="${REMOTE2_HOST:-}"
 REMOTE2_USER="${REMOTE2_USER:-nextnet}"
-REMOTE2_LIMIT=128   # robots 65..128 on remote2
+REMOTE2_LIMIT=200   # robots 101..200 on remote2
 REMOTE_DIR="~/ros2-b-mutra"
 
 # This host's IP as seen from the remote hosts: their sidecars reach Besu here.
@@ -53,7 +53,8 @@ usage() {
 Usage: $(basename "$0") [options]
 
 Deployment
-  --robots N         Robots to deploy (default: 4). Gazebo: 1..16; --dummy: 1..$REMOTE2_LIMIT.
+  --robots N         Robots to deploy (default: 4). Gazebo: 1..16; --dummy: 1..$REMOTE2_LIMIT,
+                     at most the agent accounts in the Besu config (100).
   --dummy            Robots run a dummy ROS 2 publisher (attested) instead of the
                      Gazebo simulation: no simulator, for large N.
   --remote           Robots and sidecars on the remote hosts (remote1: 1..$REMOTE1_LIMIT,
@@ -353,6 +354,45 @@ if [[ "$DEPLOY_MODE" == "remote" ]] && (( N_ROBOTS_VAL > REMOTE1_LIMIT )) && [[ 
   exit 1
 fi
 
+# Each robot signs with one of the agent accounts in the Besu config.
+AGENT_KEYS=$(find "$SCRIPT_DIR/blockchain/quorum-test-network/config/nodes" -maxdepth 1 -name 'agent*' -type d | wc -l)
+if (( N_ROBOTS_VAL > AGENT_KEYS )); then
+  echo "❌ N=$N_ROBOTS_VAL robots but only $AGENT_KEYS agent accounts (blockchain/quorum-test-network/config/nodes/agent*)."
+  exit 1
+fi
+
+# A remote host must hold its robots in memory (no swapping: it would skew the
+# timings) and keep a neighbour entry for each of its containers.
+ROBOT_MEM_MB=150      # dummy robot + sidecar, with margin (sidecar ~60 MB)
+REMOTE_MEM_SPARE_MB=2048
+MIN_GC_THRESH3=8192
+check_remote_host() {
+  local host="$1" user="$2" robots="$3" out avail gc
+  if ! out=$(run_remote "$host" "$user" \
+      "awk '/MemAvailable/ {print int(\$2/1024)}' /proc/meminfo; cat /proc/sys/net/ipv4/neigh/default/gc_thresh3"); then
+    echo "❌ Cannot reach $user@$host over SSH."
+    exit 1
+  fi
+  avail=$(sed -n 1p <<< "$out"); gc=$(sed -n 2p <<< "$out")
+  local need=$(( robots * ROBOT_MEM_MB + REMOTE_MEM_SPARE_MB ))
+  if (( avail < need )); then
+    echo "❌ $host: ${avail} MB available, $robots robots need ${need} MB. Is another stack or job running there?"
+    exit 1
+  fi
+  if (( gc < MIN_GC_THRESH3 )); then
+    echo "❌ $host: net.ipv4.neigh.default.gc_thresh3=$gc, at least $MIN_GC_THRESH3 needed for $robots robots. On $host:"
+    echo "   sudo sysctl -w net.ipv4.neigh.default.gc_thresh1=2048 net.ipv4.neigh.default.gc_thresh2=4096 net.ipv4.neigh.default.gc_thresh3=8192"
+    exit 1
+  fi
+  echo "✅ $host: ${avail} MB available (${need} MB needed), gc_thresh3=$gc"
+}
+if [[ "$DEPLOY_MODE" == "remote" ]]; then
+  check_remote_host "$REMOTE1_HOST" "$REMOTE1_USER" $(( N_ROBOTS_VAL < REMOTE1_LIMIT ? N_ROBOTS_VAL : REMOTE1_LIMIT ))
+  if (( N_ROBOTS_VAL > REMOTE1_LIMIT )); then
+    check_remote_host "$REMOTE2_HOST" "$REMOTE2_USER" $(( N_ROBOTS_VAL - REMOTE1_LIMIT ))
+  fi
+fi
+
 # ── .env ──────────────────────────────────────────────────────────────────────
 upsert_env() {
   local key="$1"
@@ -387,6 +427,7 @@ upsert_env "COMPOSE_PROJECT_NAME"      "$PROJECT_NAME"
 upsert_env "DEPLOY_MODE"               "$DEPLOY_MODE"
 upsert_env "REMOTE1_HOST"              "$REMOTE1_HOST"
 upsert_env "REMOTE2_HOST"              "$REMOTE2_HOST"
+upsert_env "REMOTE1_LIMIT"             "$REMOTE1_LIMIT"
 upsert_env "ATTESTATION_INTERVAL_MS"  "$SSP_VAL"
 upsert_env "ATTESTATION_INTERVAL_MODE" "$SSP_MODE_VAL"
 if [[ "$NO_CPU_LIMIT_VAL" == "TRUE" ]]; then
@@ -503,7 +544,7 @@ else
 fi
 
 CONFIG_ARGS=(
-  --num-agents 100
+  --num-agents "$AGENT_KEYS"
   --contract "$CONTRACT_VAL"
   --config-output "$SCRIPT_DIR/config"
   --ref-output "$SCRIPT_DIR/ref-measurements"
@@ -516,7 +557,7 @@ CONFIG_ARGS=(
 python3 "$SCRIPT_DIR/create_agent_config.py" "${CONFIG_ARGS[@]}"
 
 python3 "$SCRIPT_DIR/create_agent_config.py" \
-  --num-agents 100 \
+  --num-agents "$AGENT_KEYS" \
   --contract "$CONTRACT_VAL" \
   --config-output "$SCRIPT_DIR/config-dummy" \
   --blockchain-host "$BLOCKCHAIN_HOST" \

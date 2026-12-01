@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generates the robot and sidecar compose files for N robots (1–128). Called by start.sh.
+Generates the robot and sidecar compose files for N robots (1–200). Called by start.sh.
 
 Robots: Gazebo (default, N ≤ 16): gazebo-server + one robot-simulation container
 per robot. --dummy: each robot runs a namespaced dummy_publisher, no simulator.
@@ -8,7 +8,7 @@ per robot. --dummy: each robot runs a namespaced dummy_publisher, no simulator.
 local (default): docker-compose.robots.yml and docker-compose.attestation.yml,
   everything on this host.
 remote: generated/docker-compose.{robots,attestation}-N{N}-remote{1,2}.yml,
-  robots 1..64 on remote1, 65..128 on remote2 (dummy only).
+  robots 1..100 on remote1, 101..200 on remote2 (dummy only).
 
     python3 generate_compose.py --robots 4                          # local, Gazebo
     python3 generate_compose.py --robots 32 --dummy                 # local, dummy
@@ -19,10 +19,10 @@ import math
 import os
 import sys
 
-MAX_ROBOTS    = 128
+MAX_ROBOTS    = 200
 GAZEBO_LIMIT  = 16   # most robots one gazebo-server runs
-REMOTE1_LIMIT = 64   # remote mode: robots 1..64 on remote1
-REMOTE2_LIMIT = 128  # remote mode: robots 65..128 on remote2
+REMOTE1_LIMIT = 100  # remote mode: robots 1..100 on remote1
+REMOTE2_LIMIT = 200  # remote mode: robots 101..200 on remote2
 
 CONTRACT_TO_IMAGE = {
     "AttestationManagerLV": "attestation-sidecar:latest",

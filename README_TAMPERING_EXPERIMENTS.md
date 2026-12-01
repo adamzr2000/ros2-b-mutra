@@ -280,67 +280,25 @@ attack, along-track stalls (robot3 anchors the centroid) until mitigation fires.
 
 ## 5  Plot Descriptions
 
-### `experiments/plot/formation_impact_trajectory.py`
+The data come from `experiment_tamper_impact.py` (`experiments/data/tamper-impact/<scenario>/runNN/`,
+with `formation.csv` and `metrics.json`) and `experiment_tamper_detection.py`.
 
-A three-row spatial trajectory plot showing the full 2-D paths of all robots and
-the formation centroid:
+### `experiments/plot/tamper_impact_trajectory.py`
 
-- **Row 1 — Baseline:** normal 4-robot square formation, no attack.  Goal marker at
-  the right edge; start dots at the left.
-- **Row 2 — Unmitigated:** same injection, mitigation OFF.  A gold scatter overlay
-  encodes robot3's yaw orientation (`|ψ|/π`, where ψ ∈ [−π, π]) from injection
-  onward; brighter gold indicates robot3 is facing away from the goal.  The centroid
-  stalls because robot3 spins in place.
-- **Row 3 — Mitigated (SSP = 10 s):** yaw overlay clipped at `t_detect`.  Coloured
-  dots at all four robots' positions mark the detection moment.  After detection the
-  healthy robots reform the triangle and the centroid resumes its path.
+Three rows (baseline, unmitigated, mitigated at SSP 10 s): the 2-D paths of the robots and the
+formation centroid, with robot3's orientation overlaid from the attack on (gold, `|ψ|/π`) and,
+in the mitigated row, the robots' positions when robot3 is isolated. One representative run per
+scenario (the one whose `ife_compromise` is closest to the scenario mean).
 
-All rows share the same x/y axes (global frame, metres).
+### `experiments/plot/tamper_impact_formation_error.py`
 
-### `experiments/plot/formation_impact_fe.py`
+Formation error from the attack on (t = 0) for the same runs: baseline (dashed, ~6 mm),
+unmitigated (rises and never recovers) and mitigated at SSP 10 s (rises, then drops after the
+failure verdict isolates robot3; the ~63 mm residual is the error of the reformed triangle).
+An arrow marks the isolation.
 
-Formation Error timeline for a single representative mitigated run (SSP = 10 s,
-the rep whose `IFE_compromise` is closest to the group mean).  Time is aligned so
-that `t = 0` corresponds to the injection moment.  Three curves:
+### `experiments/plot/tamper_detection_time.py`
 
-- **Grey dashed — Baseline:** FE stays near ~6 mm throughout (negligible on the
-  0–1.4 m axis, genuine residual from imperfect numerical convergence).
-- **Red — Unmitigated:** FE rises from injection and never recovers.
-- **Green — Mitigated (SSP = 10 s):** FE rises then drops sharply when the
-  attestation FAILURE triggers isolation and the triangle reform.  The post-
-  mitigation residual (~63 mm) is a genuine triangle formation error: robot4's
-  triangle slot is (0, −4 m), farther from the centroid than its square slot, so
-  the reformed triangle has a larger inherent geometric spread.
-
-An annotation with arrow marks the detection/isolation instant on the mitigated
-curve.
-
-### `experiments/plot/formation_impact_ife.py`
-
-Bar chart comparing `IFE_compromise` across all scenario variants:
-
-- **Bar 1 (red) — Unmitigated attack:** `IFE_compromise` integrated from injection
-  to mission end (worst case, no detection action taken).
-- **Bars 2–5 (green gradient) — Mitigated, SSP = 60 / 30 / 20 / 10 s:** darker
-  green for longer SSP (slower detection), lighter for shorter SSP (faster
-  detection).  Error bars show one standard deviation across repetitions.
-- **% reduction annotations** above each mitigated bar show the gain relative to
-  the unmitigated baseline.
-- A bracket below the x-axis groups the mitigated bars under the label "Mitigated
-  attack under different SSP".
-
-This plot is the primary quantitative argument that shorter SSP directly and
-substantially reduces cumulative formation damage.
-
-### `experiments/plot/lineplot_ttd_ife.py`
-
-Combined bar + line plot for the mitigated scenarios at SSP ∈ {60, 30, 20, 10, 5} s:
-
-- **Green bars (left axis) — IFE (m·s):** mean `IFE_compromise` per SSP with ±1 SD
-  error bars.  Left axis label and tick values are coloured dark green.
-- **Blue line + circles (right axis) — TTD (s):** mean Time-to-Detection per SSP,
-  with min/max whiskers.  Right axis label and tick values are coloured blue.
-
-The dual-axis design shows the trade-off on a single figure: lower SSP reduces the
-integration window (IFE drops) at the cost of more frequent blockchain attestation
-cycles.
+By SSP: time to detection (bars, left axis: mean and min-max of the tamper-detection trials)
+and the formation error integrated from the attack to the isolation (line, right axis: mean
+`ife_compromise` of the mitigated scenarios, at the SSPs that have one).

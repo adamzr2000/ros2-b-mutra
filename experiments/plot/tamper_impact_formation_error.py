@@ -17,13 +17,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import seaborn as sns
+import plot_data
 import plot_style
 
-SCRIPT_DIR  = Path(__file__).parent
-DATA_SUBDIR = "formation-v4"
-DATA_DIR    = SCRIPT_DIR.parent / "data" / DATA_SUBDIR
-OUT_PDF     = SCRIPT_DIR / "timeplot_formation_impact_fe.pdf"
 
 FONT_SCALE = 1.8
 plot_style.apply(FONT_SCALE)
@@ -37,16 +33,22 @@ SSP_PICK = 10
 T_LO, T_HI = 0.0, 30.0
 
 
-def scenario_key(tag):
-    m = re.match(r"(baseline|unmitigated|mitigated)(?:-ssp(\d+))?-r(\d+)", tag)
+DATA = plot_data.Data("tamper-impact")
+
+
+def scenario_key(name):
+    m = re.match(r"(baseline|unmitigated|mitigated)(?:-SSP(\d+))?$", name)
     return m.group(1), (int(m.group(2)) // 1000 if m.group(2) else None)
 
 
 def load_metrics():
+    """{(scenario, SSP s or None): [metrics.json of each run, run_tag = its folder]}."""
     out = {}
-    for f in glob.glob(str(DATA_DIR / "metrics-*.json")):
-        d = json.load(open(f))
-        out.setdefault(scenario_key(d["run_tag"]), []).append(d)
+    for name, runs in DATA.conditions().items():
+        for run in runs:
+            d = run.json("metrics.json")
+            d["run_tag"] = str(run.path)
+            out.setdefault(scenario_key(name), []).append(d)
     return out
 
 
@@ -62,7 +64,7 @@ def representative(reps, key="ife_compromise"):
 
 def load_fe_aligned(rep, t_inject_override=None):
     """Load FE from CSV aligned so t=0 at injection, masked to [T_LO, T_HI]."""
-    df = pd.read_csv(DATA_DIR / f"formation-{rep['run_tag']}.csv")
+    df = pd.read_csv(Path(rep["run_tag"]) / "formation.csv")
     t_inj = t_inject_override if t_inject_override is not None else rep["t_inject_s"]
     t  = df["t_rel_s"].values - t_inj
     fe = df["formation_error"].values
@@ -100,8 +102,8 @@ fe_peak  = float(fe_mit[peak_idx])
 fs_ann = plt.rcParams.get("axes.labelsize", 10) * 0.8
 ax.annotate(
     "Attack detected:\ncompromised robot isolated",
-    xy=(16, 0.2), xycoords="data",
-    xytext=(8, 0.52), textcoords="data",
+    xy=(t_det_rel, float(np.interp(t_det_rel - 0.3, t_mit, fe_mit))), xycoords="data",
+    xytext=(t_det_rel / 2, 0.4 * fe_peak), textcoords="data",
     va="bottom", ha="center", fontsize=fs_ann,
     arrowprops=dict(arrowstyle="-|>", color="black", lw=0.9,
                     mutation_scale=8, connectionstyle="arc3,rad=-0.3"),
@@ -111,7 +113,7 @@ ax.annotate(
 )
 
 ax.set_xlim(T_LO, T_HI)
-ax.set_ylim(0, 1.40)
+ax.set_ylim(0, max(fe_peak, float(np.max(fe_unm))) * 1.12)
 ax.set_xlabel("Time since attack injection (s)")
 ax.set_ylabel("Swarm Formation Error (m)")
 ax.legend(loc="upper left", frameon=True, framealpha=0.9, fancybox=False,
@@ -123,8 +125,7 @@ ax.spines["right"].set_visible(True)
 ax.grid(axis="both", **plot_style.GRID_KW)
 
 fig.tight_layout()
-fig.savefig(OUT_PDF, bbox_inches="tight")
-print(f"Saved → {OUT_PDF}")
+DATA.save(fig, "tamper_impact_formation_error")
 
 checkpoints = list(range(int(T_LO), int(T_HI) + 1, 2))   # every 2 s
 print(f"\n── FE values shown in plot (t={T_LO:.0f}–{T_HI:.0f}s, every 2s) ────")

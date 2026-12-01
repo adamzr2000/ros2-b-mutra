@@ -80,11 +80,12 @@ def next_run_dir(base):
 def main():
     env = read_env()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--agents", default="4,8,16,32,64,128", help="numbers of agents (default: 4,8,16,32,64,128)")
+    p.add_argument("--agents", default="4,10,25,50,100,200",
+                   help="numbers of agents (default: 4,10,25,50,100,200: the measured N, and 200 beyond them)")
     p.add_argument("--rounds", type=int, default=20, help="normal rounds per number of agents (default: 20)")
     p.add_argument("--failures", type=int, default=5, help="rounds per failure, dissent, expiry path (default: 5)")
     p.add_argument("--eligible", default="1,0.5,0.25", help="fractions of eligible agents (default: 1,0.5,0.25)")
-    p.add_argument("--fraction-agents", type=int, default=64, help="agents of the eligibility sweep (default: 64)")
+    p.add_argument("--fraction-agents", type=int, default=100, help="agents of the eligibility sweep (default: 100)")
     p.add_argument("--jury", type=int, default=int(env.get("JURY_SIZE") or 2))
     p.add_argument("--threshold", type=int, default=int(env.get("JURY_THRESHOLD") or 2))
     p.add_argument("--timeout", type=int, default=int(env.get("JURY_TIMEOUT_BLOCKS") or 5))

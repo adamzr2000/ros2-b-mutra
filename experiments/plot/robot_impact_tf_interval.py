@@ -1,77 +1,36 @@
 #!/usr/bin/env python3
 """
-ECDF: ROS topic inter-message interval — SSP sweep vs. no-attestation baseline.
+ECDF of the robot's /tf inter-arrival time, at each SSP and without
+attestation (experiment_robot_impact.py: arrivals.csv, the monotonic receive
+time of each message, all runs pooled). Overlapping curves: the memory reads
+of the sidecar do not disturb the robot. The x-axis spans p0.1-p99.9 of the
+data; the inset zooms on the tail (p80-p95), where curves would separate.
 
-Usage:
-  python3 ecdf_ros_topic_latency.py [--topic TOPIC]
-
-  --topic TOPIC   Topic subfolder name under results/ (default: tf)
-
-Each curve is the ECDF of wall-clock inter-arrival times (ms).
-CPU configs are pooled per SSP — CPU has no measurable effect.
-X-axis is zoomed to the p0.1–p99.9 range of the combined data to expose
-any distributional shift; overlapping curves confirm operational transparency.
+    python3 robot_impact_tf_interval.py [--data DIR]
 """
 
-import argparse
-import re
-from pathlib import Path
-
-import numpy as np
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import pandas as pd
-import seaborn as sns
+import numpy as np
+
+import plot_data
 import plot_style
 
-RESULTS_BASE = Path(__file__).parent.parent / "data/robot-stats/results"
-FONT_SCALE   = 1.8
-
-SSP_MS_LIST  = [10000, 5000, 1000, 10]   # 5 s, 1 s, 0.1 s, 0.01 s
-SSP_LABELS   = ["10", "5", "1", "0.01"]
-
-_COLORS = [
-    "#B9CDE5",
-    "#9DC3E6",
-    "#4F81BD",
-    "#2E5F8A",
-]
-
-SSP_STYLES = [
-    dict(color=_COLORS[0], linewidth=2.0, linestyle="solid"),
-    dict(color=_COLORS[1], linewidth=2.0, linestyle="solid"),
-    dict(color=_COLORS[2], linewidth=2.0, linestyle="solid"),
-    dict(color=_COLORS[3], linewidth=2.0, linestyle="solid"),
-]
+FONT_SCALE = 1.8
+SSP_MS_LIST = [10000, 5000, 1000, 100, 10]
+SSP_LABELS = ["10", "5", "1", "0.1", "0.01"]
+_COLORS = ["#C6DBEF", "#9DC3E6", "#6BAED6", "#4F81BD", "#2E5F8A"]
+SSP_STYLES = [dict(color=c, linewidth=2.0, linestyle="solid") for c in _COLORS]
 BASELINE_STYLE = dict(color="#888888", linewidth=2.5, linestyle="solid")
 
-_TAGGED_RE = re.compile(
-    r"SSP(?P<ssp>\d+)ms-ITERQ\d+-cpu(?P<cpu>[\dp]+|NC)-run\d+\.csv$",
-    re.IGNORECASE,
-)
 
-
-def _intervals_ms(csv_path: Path) -> np.ndarray:
-    df = pd.read_csv(csv_path)
+def _intervals_ms(runs) -> np.ndarray:
     parts = []
-    for _, grp in df.groupby("robot"):
-        grp = grp.sort_values("wall_stamp_ns")
-        iv = grp["wall_stamp_ns"].diff().dropna().values / 1e6
+    for run in runs:
+        t = np.array(sorted(int(r["t_recv_ns"]) for r in run.csv("arrivals.csv")), dtype=np.int64)
+        iv = np.diff(t) / 1e6
         parts.append(iv[iv > 0])
-    return np.concatenate(parts) if parts else np.array([])
-
-
-def _collect_baseline(results_dir: Path) -> np.ndarray:
-    csvs = sorted((results_dir / "no_sidecar" / "baseline").rglob("*.csv"))
-    parts = [_intervals_ms(p) for p in csvs]
-    return np.concatenate(parts) if parts else np.array([])
-
-
-def _collect_sidecar(results_dir: Path, ssp_ms: int) -> np.ndarray:
-    parts = []
-    for p in sorted((results_dir / "with_sidecar" / "continuous").rglob("*.csv")):
-        m = _TAGGED_RE.search(p.name)
-        if m and int(m.group("ssp")) == ssp_ms:
-            parts.append(_intervals_ms(p))
     return np.concatenate(parts) if parts else np.array([])
 
 
@@ -85,32 +44,22 @@ def _print_stats(label: str, iv: np.ndarray) -> None:
     if iv.size == 0:
         print(f"[{label}]  no data")
         return
-    p25, p50, p75, p80, p90, p95, p99 = np.percentile(iv, [25, 50, 75, 80, 90, 95, 99])
-    print(f"[{label}]  n={iv.size:,}  min={iv.min():.3f}  "
-          f"p25={p25:.3f}  p50={p50:.3f}  p75={p75:.3f}  "
-          f"p80={p80:.3f}  p90={p90:.3f}  p95={p95:.3f}  p99={p99:.3f}  "
-          f"max={iv.max():.3f}  (ms)")
+    p25, p50, p75, p95, p99 = np.percentile(iv, [25, 50, 75, 95, 99])
+    print(f"[{label}]  n={iv.size:,}  mean={iv.mean():.3f}  std={iv.std():.3f}  p25={p25:.3f}  p50={p50:.3f}  "
+          f"p75={p75:.3f}  p95={p95:.3f}  p99={p99:.3f}  max={iv.max():.3f}  (ms)")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="ECDF ROS topic inter-message interval.")
-    parser.add_argument("--topic", default="tf",
-                        help="Topic subfolder under results/ (default: tf)")
-    args = parser.parse_args()
-
-    topic       = args.topic
-    results_dir = RESULTS_BASE / topic
-    script_dir  = Path(__file__).parent.resolve()
-
-    if not results_dir.exists():
-        raise SystemExit(f"Results dir not found: {results_dir}")
-
-    iv_baseline = _collect_baseline(results_dir)
+    data = plot_data.Data("robot-impact")
+    conds = data.conditions()
+    if "baseline" not in conds:
+        raise SystemExit("no baseline runs")
+    iv_baseline = _intervals_ms(conds["baseline"])
     _print_stats("baseline", iv_baseline)
 
     ssp_data = []
     for ssp_ms, label in zip(SSP_MS_LIST, SSP_LABELS):
-        iv = _collect_sidecar(results_dir, ssp_ms)
+        iv = _intervals_ms(conds.get(f"SSP{ssp_ms}", []))
         _print_stats(f"SSP={ssp_ms}ms", iv)
         ssp_data.append((label, iv))
 
@@ -118,7 +67,7 @@ def main():
     all_iv = np.concatenate(
         [iv_baseline] + [iv for _, iv in ssp_data if iv.size > 0]
     )
-    x_lo = float(iv_baseline.min())
+    x_lo = np.percentile(all_iv, 0.1)
     x_hi = np.percentile(all_iv, 99.9)
     margin = (x_hi - x_lo) * 0.08
     x_hi += margin
@@ -195,10 +144,7 @@ def main():
         conn.set_color("black")
         conn.set_linewidth(1.0)
 
-    out_path = script_dir / f"ecdf_ros_topic_latency_{topic}.pdf"
-    fig.savefig(out_path, dpi=300, bbox_inches="tight")
-    print(f"\n[OK] Saved: {out_path}")
-    plt.close(fig)
+    data.save(fig, "robot_impact_tf_interval")
 
 
 if __name__ == "__main__":

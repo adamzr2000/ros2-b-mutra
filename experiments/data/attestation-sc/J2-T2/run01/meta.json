@@ -1,0 +1,32 @@
+{
+  "hardfork": "london",
+  "agents": [
+    4,
+    10,
+    25,
+    50,
+    100,
+    200
+  ],
+  "rounds": 20,
+  "failures": 5,
+  "eligible_fractions": [
+    1,
+    0.5,
+    0.25
+  ],
+  "fraction_agents": 100,
+  "jury_size": 2,
+  "jury_threshold": 2,
+  "jury_timeout_blocks": 5,
+  "freshness_blocks": 15,
+  "admins": 3,
+  "admin_threshold": 2,
+  "contract": "AttestationManagerV3",
+  "contract_sha256": "c39d0d00d4a850d3e51118e4d600d13acfd6f58becce460372cc94fa7ede1d3b",
+  "solidity": "0.8.28, optimizer 200 runs (smart-contracts/hardhat.config.js)",
+  "transactions": 3462,
+  "problems": [],
+  "t_start": "2026-11-23T19:03:43+0100",
+  "git_commit": "b65c07a3"
+}

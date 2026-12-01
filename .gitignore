@@ -12,3 +12,7 @@ docker-compose.attestation.yml
 experiments/data/.experiment.lock
 experiments/data/.topic-collector.log
 experiments/data/.toctou-campaign.log
+experiments/data-synthetic/
+experiments/plot/*_synthetic.pdf
+experiments/plot/*_synthetic.tex
+experiments/plot/__pycache__/

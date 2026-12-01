@@ -77,7 +77,6 @@ LOCK = os.path.join(ROOT, "experiments", "data", ".experiment.lock")  # one expe
 RPC_URL = "http://localhost:21001"  # validator1
 SECAAS = ("secaas", "localhost", 8000)
 ROBOTS_BASE_PORT = 8001
-REMOTE1_LIMIT = 64  # remote setup: robots 1..64 on REMOTE1_HOST, the others on REMOTE2_HOST
 COLLECTOR_PORT = 6000  # resource collector, one per host
 ADMIN_KEYS = [os.path.join(ROOT, "blockchain/quorum-test-network/config/nodes", v, "accountPrivateKey")
               for v in ("validator2", "validator3")]
@@ -85,7 +84,7 @@ ADMIN_KEYS = [os.path.join(ROOT, "blockchain/quorum-test-network/config/nodes", 
 PROVER_COLUMNS = ["round_id", "robot", "t_sent_ms", "evidence_ms", "presend_ms", "send_ms", "inclusion_ms",
                   "judgement_ms", "total_ms", "outcome"]
 VERIFIER_COLUMNS = ["round_id", "verifier", "role", "t_detected_ms", "detect_ms", "queue_ms", "check_ms",
-                    "read_ms", "compute_ms", "send_ms", "total_ms", "attempts", "verdict", "outcome"]
+                    "read_ms", "compute_ms", "send_ms", "total_ms", "attempts", "retries", "verdict", "outcome"]
 ROUND_COLUMNS = ["round_id", "prover", "prove_block", "close_block", "blocks_to_close", "closed_by", "verdict",
                  "votes"]
 RESOURCE_COLUMNS = ["t_ms", "container", "cpu_percent", "mem_mb", "net_rx_kb", "net_tx_kb"]
@@ -95,8 +94,9 @@ RESOURCE_COLUMNS = ["t_ms", "container", "cpu_percent", "mem_mb", "net_rx_kb", "
 HTTP = requests.Session()
 HTTP.mount("http://", requests.adapters.HTTPAdapter(pool_connections=512, pool_maxsize=8))
 
-BOOTSTRAP_FAILED = ("bootstrap failed: not every robot is eligible. If the sidecar image was rebuilt, "
-                    "its references changed: run ./start.sh again.")
+BOOTSTRAP_FAILED = ("bootstrap failed: not every robot is eligible (see the problems above). If every round "
+                    "failed, the references may not match the sidecar binary: was the sidecar image rebuilt? "
+                    "Then run ./start.sh again.")
 
 
 # ── setup ─────────────────────────────────────────────────────────────────────
@@ -173,7 +173,8 @@ def deployed_robots(env):
     if env.get("DEPLOY_MODE") != "remote":
         hosts = ["localhost"] * n
     else:
-        hosts = [env["REMOTE1_HOST"] if i <= REMOTE1_LIMIT else env["REMOTE2_HOST"] for i in range(1, n + 1)]
+        limit = int(env.get("REMOTE1_LIMIT", 100))  # robots 1..limit on REMOTE1_HOST, the others on REMOTE2_HOST
+        hosts = [env["REMOTE1_HOST"] if i <= limit else env["REMOTE2_HOST"] for i in range(1, n + 1)]
     return [(f"robot{i}", hosts[i - 1], ROBOTS_BASE_PORT + i - 1) for i in range(1, n + 1)]
 
 
@@ -405,6 +406,8 @@ def run(phase, args, setup, env, robots, names, record=True, slot=(0, 1)):
         "t_start": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(t_start)),
         "duration_s": round(t_end - t_start, 1), "all_success": ok, "problems": problems,
         "gas_estimate_retries": estimate_retries(robots) - retries,
+        # rounds the SECaaS tried again after a failure before the verdict
+        "secaas_retries": sum(v.get("retries") or 0 for v in verifier if v.get("role") == "secaas"),
         "git_commit": subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"],
                                      capture_output=True, text=True).stdout.strip(),
     }
