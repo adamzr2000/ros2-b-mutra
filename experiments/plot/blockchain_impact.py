@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Ledger growth per year (GB) by number of robots, one line per IterQ K
+Blockchain growth per year (GB) by number of robots, one line per IterQ K
 (experiment_blockchain_impact.py, SSP 10 s): the bytes of the blocks of the
 window (exact), extrapolated to a year. Per day and per month are printed. The idle chain (no attestation, the
 blocks QBFT seals every period) is not drawn: it is constant (~36 MB/day at
@@ -62,8 +62,8 @@ def main():
     all_n = sorted({n for by_n in lines.values() for n in by_n})
     cols = [f"K{k}" for k in ks] + (["idle"] if "idle" in lines else [])
     names = {c: "Idle (not drawn)" if c == "idle" else f"IterQ {c[1:]}" for c in cols}
-    titles = ["Ledger growth (GB/year)"] + (["Validator CPU (%)"] if args.cpu else [])
-    plot_data.table("Ledger growth per day (MB) / month (GB) / year (GB)", ["N"] + [names[c] for c in cols],
+    titles = ["Blockchain growth\n(GB/year)"] + (["Validator CPU (%)"] if args.cpu else [])
+    plot_data.table("Blockchain growth per day (MB) / month (GB) / year (GB)", ["N"] + [names[c] for c in cols],
                     [[n] + [f"{lines[c][n][0] * 1000 / 365:.0f} / {lines[c][n][0] / 12:.1f} / {lines[c][n][0]:.1f}"
                             if n in lines[c] else "-" for c in cols] for n in all_n])
     for i in range(1, len(titles)):

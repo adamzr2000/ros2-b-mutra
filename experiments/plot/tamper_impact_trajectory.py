@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """
-Formation trajectory plot — D-MUTRA formation experiment.
+Robot trajectories from the start (0 m) to the goal (60 m), one run per
+scenario (experiment_tamper_impact.py, SSP 10 s): baseline,
+unmitigated and mitigated. Robot 3 (tampered) in orange; the yellow trace
+is its orientation after the attack, from its measured yaw (opacity grows
+with the angle away from the goal direction): it spins in place. Mitigated:
+robot 3 drawn until its isolation; the others finish as a triangle.
 
-3 rows (scenarios) × 1 column. Full trajectory from start (0 m) to goal (60 m).
-Semantic colour coding: Robot 3 (attack target) in red, others in blue.
-Text annotations removed — markers and legend are self-describing.
+    python3 tamper_impact_trajectory.py [--data DIR]
 """
 
 from pathlib import Path
@@ -28,7 +31,7 @@ D           = 2.0
 
 C_HEALTHY   = "#2C7FB8"
 C_TARGET    = "#E6862A"
-C_YAW = "#FFD700"   # gold — rotation intensity overlay
+C_YAW = "#FFD700"       # gold: robot 3 orientation
 
 RC = {
     "robot1": C_HEALTHY,
@@ -97,6 +100,11 @@ def robot_pos_at(df, t_s, robot):
     return float(df[f"x_{robot}"].iloc[idx]), float(df[f"y_{robot}"].iloc[idx])
 
 
+def robot_pos_at_centroid(df, t_s):
+    idx = (df["t_rel_s"] - t_s).abs().argmin()
+    return float(df["centroid_x"].iloc[idx]), float(df["centroid_y"].iloc[idx])
+
+
 def draw_snapshot(ax, df, t_s, active_robots, dot_ms=7, fill_alpha=0.3):
     pos = {r: robot_pos_at(df, t_s, r) for r in active_robots}
     pts = [pos[r] for r in active_robots]
@@ -108,36 +116,28 @@ def draw_snapshot(ax, df, t_s, active_robots, dot_ms=7, fill_alpha=0.3):
 
 
 
-def plot_rotation_overlay(ax, df, robots, t_min=None, t_max=None, s=140, max_alpha=0.85):
-    """Scatter where alpha encodes yaw deviation — bright when spinning, invisible when aligned.
-
-    signal = |ψ| / π  (ψ wrapped to [-π, π]).
-    0 when facing the goal (+x, ψ≈0) → invisible.
-    1 when facing opposite (ψ=±π) → fully bright."""
-    m = np.ones(len(df), dtype=bool)
-    if t_min is not None:
-        m &= df["t_rel_s"].values >= t_min
+def plot_rotation_overlay(ax, df, robot, t_min, t_max=None, size=140, max_alpha=0.85):
+    """Robot orientation from its measured yaw: a point per sample, opacity |yaw| / pi
+    (0 facing the goal, +x; 1 facing away)."""
+    m = df["t_rel_s"].values >= t_min
     if t_max is not None:
         m &= df["t_rel_s"].values <= t_max
     sub = df[m]
     if sub.empty:
         return
-    rc, gc, bc = 1.0, 215 / 255, 0.0   # #FFD700
-    for robot in robots:
-        col = f"yaw_{robot}"
-        if col not in sub.columns:
-            continue
-        yaw_wrap = np.angle(np.exp(1j * sub[col].values))
-        signal   = np.abs(yaw_wrap) / np.pi
-        norm     = np.clip(signal, 0.0, 1.0)
-        rgba = np.column_stack([
-            np.full(len(norm), rc),
-            np.full(len(norm), gc),
-            np.full(len(norm), bc),
-            norm ** 0.5 * max_alpha,
-        ])
-        ax.scatter(sub[f"x_{robot}"].values, sub[f"y_{robot}"].values,
-                   s=s, c=rgba, linewidths=0, edgecolors="none", zorder=2)
+    signal = np.abs(np.angle(np.exp(1j * sub[f"yaw_{robot}"].values))) / np.pi
+    rgba = np.zeros((len(sub), 4))
+    rgba[:, :3] = matplotlib.colors.to_rgb(C_YAW)
+    rgba[:, 3] = np.clip(signal, 0, 1) ** 0.5 * max_alpha
+    ax.scatter(sub[f"x_{robot}"].values, sub[f"y_{robot}"].values, s=size, c=rgba, linewidths=0,
+               zorder=2, rasterized=True)      # thousands of points: keeps the PDF small
+
+
+def turns(df, robot, t_lo, t_hi):
+    """Full turns of the robot between t_lo and t_hi (unwrapped yaw)."""
+    m = (df["t_rel_s"] >= t_lo) & (df["t_rel_s"] <= t_hi)
+    yaw = np.unwrap(df.loc[m, f"yaw_{robot}"].values)
+    return abs(yaw[-1] - yaw[0]) / (2 * np.pi) if yaw.size else 0.0
 
 
 def add_path_arrows(ax, df, robot, color, t_lo, t_hi, n=3, step=5, ms=9):
@@ -174,16 +174,16 @@ df_unm  = load_csv(unm_rep["run_tag"])
 df_base = load_csv(base_rep["run_tag"])
 
 ROWS = [
-    ("Baseline",  df_base, base_rep, "square"),
-    ("Unmitigated",    df_unm,  unm_rep,  "unmitigated"),
-    ("Mitigated",      df_mit,  mit_rep,  "reconfig"),
+    ("Baseline",        df_base, base_rep, "square"),
+    ("Unmitigated",     df_unm,  unm_rep,  "unmitigated"),
+    ("Mitigated",       df_mit,  mit_rep,  "reconfig"),
 ]
 
 # ── Figure ────────────────────────────────────────────────────────────────────
 # Full 0→60 m trajectory. Equal aspect dropped (68 m × 10 m ratio is impractical
 # at paper width); formation outlines are slightly compressed vertically but all
 # paths and endpoints are faithfully shown.
-fig, axes = plt.subplots(3, 1, figsize=(7.5, 5.0),
+fig, axes = plt.subplots(3, 1, figsize=(7.5, 5.6),
                          sharex=True, sharey=True)
 
 XLO, XHI = -3.0, 63.0
@@ -196,10 +196,9 @@ for row, (title, df, rep, mode) in enumerate(ROWS):
     t_det  = rep.get("t_detect_s")
     t_last = float(df["t_rel_s"].iloc[-1])
 
-    # ── Rotation intensity overlay (spin window only: t_inj → t_det/t_last) ──
+    # Robot 3's orientation after the attack (until isolation when mitigated)
     if mode != "square" and t_inj is not None:
-        t_clip = t_det if mode == "reconfig" else None
-        plot_rotation_overlay(ax, df, ["robot3"], t_min=t_inj, t_max=t_clip)
+        plot_rotation_overlay(ax, df, "robot3", t_inj, t_det if mode == "reconfig" else None)
 
     # ── Robot paths ───────────────────────────────────────────────────────────
     for robot in SQ_ORDER:
@@ -207,10 +206,10 @@ for row, (title, df, rep, mode) in enumerate(ROWS):
         if mode == "reconfig" and robot == "robot3":
             mask = df["t_rel_s"] <= t_det
             ax.plot(df.loc[mask, f"x_{robot}"], df.loc[mask, f"y_{robot}"],
-                    color=RC[robot], lw=LW_ROBOT, ls=ls, alpha=0.85, zorder=3)
+                    color=RC[robot], lw=LW_ROBOT, ls=ls, alpha=0.85, zorder=4)
         else:
-            ax.plot(df[f"x_{robot}"], df[f"y_{robot}"],
-                    color=RC[robot], lw=LW_ROBOT, ls=ls, alpha=0.85, zorder=3)
+            ax.plot(df[f"x_{robot}"], df[f"y_{robot}"],       # robot 3 above robot 4, which shares its line
+                    color=RC[robot], lw=LW_ROBOT, ls=ls, alpha=0.85, zorder=4 if robot == "robot3" else 3)
 
     # ── Centroid ──────────────────────────────────────────────────────────────
     ax.plot(df["centroid_x"], df["centroid_y"],
@@ -222,8 +221,7 @@ for row, (title, df, rep, mode) in enumerate(ROWS):
     if mode == "square":
         draw_snapshot(ax, df, t_last, SQ_ORDER)   # goal — square formation arrived
     elif mode == "unmitigated":
-        draw_snapshot(ax, df, t_last, SQ_ORDER,   # stall — faded, robots anchored
-                      fill_alpha=0.12)
+        draw_snapshot(ax, df, t_last, SQ_ORDER)   # stall
     elif mode == "reconfig":
         draw_snapshot(ax, df, t_last, TRI_ORDER)  # goal — triangle formation arrived
         # Detection-moment dots: all 4 robots at the isolation instant
@@ -232,41 +230,25 @@ for row, (title, df, rep, mode) in enumerate(ROWS):
                 xi, yi = robot_pos_at(df, t_det, r)
                 ax.plot(xi, yi, "o", color=RC[r], ms=7, mew=0.7, zorder=15)
 
-    # ── Text annotations ─────────────────────────────────────────────────────────
-    # "Attack injected": ha="right" puts text LEFT of xytext so the arrow exits
-    #   to the right toward robot3's inject position — never through the text box.
-    # "D-MUTRA …": va="top" puts text BELOW xytext so all three arrows go upward
-    #   to the healthy robots, also never through the text box.
+    # Labels: the attack (at robot 3) and, mitigated, the isolation (at the centroid, where the swarm reforms)
     fs_ann = plt.rcParams.get("axes.labelsize", 10) * 0.8
     ap     = dict(arrowstyle="-|>", color="black", lw=0.9, mutation_scale=8)
-    bb     = dict(boxstyle="round,pad=0.3", facecolor="white",
-                  edgecolor="black", linewidth=0.8, alpha=0.92)
+    bb     = dict(boxstyle="square,pad=0.1", facecolor="white", edgecolor="none")   # keeps text readable over lines
 
     if t_inj is not None:
         r3xi, r3yi = robot_pos_at(df, t_inj, "robot3")
-        # ha="right" → text sits LEFT of x=10; arrow exits right-center toward robot3
-        ax.annotate("Attack injection",
+        ax.annotate("Attack",
                     xy=(r3xi, r3yi), xycoords="data",
-                    xytext=(16, -4), textcoords="data",
+                    xytext=(r3xi - 6, -4.1), textcoords="data",
                     va="center", ha="right", fontsize=fs_ann,
-                    arrowprops=dict(**ap, connectionstyle="arc3,rad=0.2"),
+                    arrowprops=dict(**ap, connectionstyle="arc3,rad=0.2", shrinkB=6),
                     bbox=bb, zorder=14)
 
     if t_det is not None and mode == "reconfig":
-        healthy = [r for r in SQ_ORDER if r != "robot3"]
-        hx = [robot_pos_at(df, t_det, r)[0] for r in healthy]
-        hy = [robot_pos_at(df, t_det, r)[1] for r in healthy]
-        # ha="left" → text sits RIGHT of x=25; arrows exit left-center to healthy robots
-        # r1, r2 (y≈+2): up-left;  r4 (y≈-2): down-left
-        ax.text(28, -1.5, "Attack detected: Robot 3 isolated",
-                va="center", ha="left", fontsize=fs_ann,
-                bbox=bb, zorder=14)
-        rads = [0.15, 0.0, -0.15]   # r1 up-left, r2 up-left, r4 down-left
-        for (xi, yi), rad in zip(zip(hx, hy), rads):
-            ax.annotate("", xy=(xi, yi), xycoords="data",
-                        xytext=(27.7, -1.5), textcoords="data",
-                        arrowprops=dict(**ap, connectionstyle=f"arc3,rad={rad}"),
-                        zorder=14)
+        cx, cy = robot_pos_at_centroid(df, t_det + 1.0)
+        ax.annotate("Robot 3 isolated", xy=(cx, cy), xycoords="data",
+                    xytext=(26, -1.2), textcoords="data", va="center", ha="left", fontsize=fs_ann,
+                    arrowprops=dict(**ap, connectionstyle="arc3,rad=-0.2"), bbox=bb, zorder=14)
 
     # ── Goal and start markers ────────────────────────────────────────────────
     ax.plot(GOAL[0], GOAL[1], "*", color="black", ms=11, mew=0.7, zorder=8)
@@ -281,10 +263,7 @@ for row, (title, df, rep, mode) in enumerate(ROWS):
     ax.grid(axis="both", **plot_style.GRID_KW)
     ax.set_axisbelow(True)
     ax.set_ylabel("Y (m)", labelpad=2)
-    ax.text(-0.12, 0.5, title, transform=ax.transAxes,
-            rotation=90, va="center", ha="center",
-            fontsize=plt.rcParams.get("axes.labelsize", 10),
-            fontweight="semibold")
+    ax.set_title(title, loc="left", pad=3, fontsize=plt.rcParams.get("axes.labelsize", 10) * 0.9)
 
 axes[2].set_xlabel("X (m)")
 
@@ -304,12 +283,17 @@ fig.legend(handles=legend_elements,
            edgecolor="black", handlelength=1.5,
            columnspacing=0.9, borderpad=0.6, handletextpad=0.5, fontsize=plt.rcParams.get("axes.labelsize", 10) * 0.8)
 
-fig.subplots_adjust(top=0.84, bottom=0.08, left=0.15, right=0.99,
-                    hspace=0.15)
+fig.subplots_adjust(top=0.82, bottom=0.08, left=0.10, right=0.99,
+                    hspace=0.32)
 DATA.save(fig, "tamper_impact_trajectory")
-plot_data.table("Runs drawn (one per scenario)", ["Scenario", "Run", "Attack (s)", "Isolation (s)", "Progress"],
-                [["Baseline", base_rep["run_tag"].split("tamper-impact/")[-1], "-", "-", f"{base_rep['progress_pct']:.1f}%"],
+t_unm_end = float(df_unm["t_rel_s"].iloc[-1])
+plot_data.table("Runs drawn (one per scenario); robot 3 turns from the attack",
+                ["Scenario", "Run", "Attack (s)", "Isolation (s)", "Robot 3 turns", "Progress"],
+                [["Baseline", base_rep["run_tag"].split("tamper-impact/")[-1], "-", "-", "-", f"{base_rep['progress_pct']:.1f}%"],
                  ["Unmitigated", unm_rep["run_tag"].split("tamper-impact/")[-1], f"{unm_rep.get('t_inject_s')}", "-",
-                  f"{unm_rep['progress_pct']:.1f}%"],
+                  f"{turns(df_unm, 'robot3', unm_rep['t_inject_s'], t_unm_end):.1f} in "
+                  f"{t_unm_end - unm_rep['t_inject_s']:.0f} s", f"{unm_rep['progress_pct']:.1f}%"],
                  ["Mitigated", mit_rep["run_tag"].split("tamper-impact/")[-1], f"{mit_rep.get('t_inject_s')}",
-                  f"{mit_rep.get('t_detect_s')}", f"{mit_rep['progress_pct']:.1f}%"]])
+                  f"{mit_rep.get('t_detect_s')}",
+                  f"{turns(df_mit, 'robot3', mit_rep['t_inject_s'], mit_rep['t_detect_s']):.1f} until isolation",
+                  f"{mit_rep['progress_pct']:.1f}%"]])

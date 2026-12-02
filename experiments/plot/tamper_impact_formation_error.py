@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
-Formation-error timeline — D-MUTRA formation experiment.
+Formation error over time, from the attack (t = 0), one run per scenario
+(experiment_tamper_impact.py, SSP 10 s; the attack scenarios: the run whose
+ife_compromise is closest to the mean; the baseline: run01).
 
-Single representative run (SSP=10 s, rep closest to group-mean IFE) showing
-the full attack lifecycle, aligned at injection (t=0):
+The error is measured against the active formation: the square until the
+robot is isolated, the triangle after. The step at isolation is the change of
+reference (the robots are still in the square), not damage; it decays as the
+robots reconfigure.
 
-  • baseline (no attack)  : FE stays near zero throughout the mission.
-  • mitigated (SSP=10 s)  : rises at injection, detected, reconfigures, recovers.
-  • unmitigated           : rises at injection, never detected, never recovers.
+    python3 tamper_impact_formation_error.py [--data DIR]
 """
 
 from pathlib import Path
@@ -24,9 +26,9 @@ import plot_style
 FONT_SCALE = 1.8
 plot_style.apply(FONT_SCALE)
 
-C_BASELINE    = "#888888"
-C_UNMITIGATED = "#E6862A"
-C_MITIGATED   = "#2C7FB8"
+C_BASELINE    = plot_style.LINE["grey"]
+C_UNMITIGATED = plot_style.LINE["orange"]
+C_MITIGATED   = plot_style.LINE["blue"]
 LW = 2.2
 
 SSP_PICK = 10
@@ -84,7 +86,6 @@ t_base, fe_base = load_fe_aligned(base_rep, t_inject_override=mit_rep["t_inject_
 # Detection time relative to injection
 t_det_rel = mit_rep["ife_window_s"]
 
-# ── Figure ────────────────────────────────────────────────────────────────────
 fig, ax = plt.subplots(figsize=(7.5, 4.8))
 
 ax.plot(t_base, fe_base, color=C_BASELINE,    lw=2.0, ls="--", zorder=4,
@@ -94,28 +95,26 @@ ax.plot(t_unm,  fe_unm,  color=C_UNMITIGATED, lw=LW,  zorder=5,
 ax.plot(t_mit,  fe_mit,  color=C_MITIGATED,   lw=LW,  zorder=6,
         label="Mitigated")
 
-# ── Annotation at the FE peak of the mitigated curve ─────────────────────────
+# Annotation at the isolation (the step of the mitigated curve)
 peak_idx = int(np.argmax(fe_mit))
 t_peak   = float(t_mit[peak_idx])
 fe_peak  = float(fe_mit[peak_idx])
 
 fs_ann = plt.rcParams.get("axes.labelsize", 10) * 0.8
 ax.annotate(
-    "Attack detected:\ncompromised robot isolated",
+    "Robot 3 isolated:\nformation reconfigured",
     xy=(t_det_rel, float(np.interp(t_det_rel - 0.3, t_mit, fe_mit))), xycoords="data",
     xytext=(t_det_rel / 2, 0.4 * fe_peak), textcoords="data",
     va="bottom", ha="center", fontsize=fs_ann,
     arrowprops=dict(arrowstyle="-|>", color="black", lw=0.9,
                     mutation_scale=8, connectionstyle="arc3,rad=-0.3"),
-    bbox=dict(boxstyle="round,pad=0.35", facecolor="white",
-              edgecolor="black", linewidth=0.8, alpha=0.92),
     zorder=10,
 )
 
 ax.set_xlim(T_LO, T_HI)
 ax.set_ylim(0, max(fe_peak, float(np.max(fe_unm))) * 1.12)
 ax.set_xlabel("Time since attack injection (s)")
-ax.set_ylabel("Swarm Formation Error (m)")
+ax.set_ylabel("Formation error (m)")
 ax.legend(loc="upper left", frameon=True, framealpha=0.9, fancybox=False,
           edgecolor="black", handlelength=1.6, fontsize=plt.rcParams.get("axes.labelsize", 10) * 0.8)
 

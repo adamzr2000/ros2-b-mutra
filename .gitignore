@@ -16,3 +16,4 @@ experiments/data-synthetic/
 experiments/plot/*_synthetic.pdf
 experiments/plot/*_synthetic.tex
 experiments/plot/__pycache__/
+experiments/data/**/bag/

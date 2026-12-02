@@ -4,7 +4,7 @@ Attestation time per round by number of robots, from the prover's total
 (experiment_attestation_protocol.py). Main panel (s): the whole attestation;
 zoom panel (ms): the parts outside the blockchain.
 
-  Evidence generation (SHA-256)  the prover reads its memory and hashes it
+  Evidence generation            the prover reads its memory and hashes it (SHA-256)
                                  (evidence_ms)
   Verification                   the slower of the two verifiers (the verdict
                                  needs both), from the notification of the
@@ -43,9 +43,8 @@ BAR_WIDTH = 0.42
 HEADROOM = 1.10
 
 HUE = dict(sha256="green", verifier="blue", blockchain="orange")
-FILL = {k: plot_style.FILL[h] for k, h in HUE.items()}
-EDGE = {k: plot_style.LINE[h] for k, h in HUE.items()}
-LABELS = dict(sha256="Evidence generation (SHA-256)", verifier="Verification", blockchain="Blockchain confirmation")
+COLOR = {k: plot_style.LINE[h] for k, h in HUE.items()}
+LABELS = dict(sha256="Evidence generation", verifier="Verification", blockchain="Blockchain confirmation")
 ORDER = ["sha256", "verifier", "blockchain"]
 ZOOM = ["sha256", "verifier"]
 PANEL = {"bootstrap": "Initial Attestation", "continuous": "Continuous Attestation"}
@@ -92,16 +91,14 @@ def draw_row(fig, ax, ax_z, conds, is_bottom, label=None):
         central, (lo, hi) = stats[n]
         bottom = 0.0
         for k in ORDER:
-            ax.bar(i, central[k], bottom=bottom, width=BAR_WIDTH, color=FILL[k], edgecolor=EDGE[k],
-                   linewidth=1.5, zorder=3)
+            ax.bar(i, central[k], bottom=bottom, width=BAR_WIDTH, color=COLOR[k], zorder=3, **plot_style.BAR_KW)
             bottom += central[k]
         ax.errorbar(i, bottom, yerr=[[lo], [hi]], fmt="none", color="black", capsize=3.0, linewidth=1.2,
                     zorder=5)
         max_top = max(max_top, bottom + hi)
         zb = 0.0
         for k in ZOOM:
-            ax_z.bar(i, central[k] * 1000, bottom=zb, width=BAR_WIDTH, color=FILL[k], edgecolor=EDGE[k],
-                     linewidth=1.0, zorder=3)
+            ax_z.bar(i, central[k] * 1000, bottom=zb, width=BAR_WIDTH, color=COLOR[k], zorder=3, **plot_style.BAR_KW)
             zb += central[k] * 1000
         max_z = max(max_z, zb)
         rows.append([n, f"{central['sha256'] * 1000:.1f}", f"{central['verifier'] * 1000:.1f}",
@@ -174,7 +171,7 @@ def main():
         ax_z = fig.add_subplot(gs[r, 1])
         first = first or ax
         draw_row(fig, ax, ax_z, conds, r == len(rows) - 1, PANEL[phase] if len(rows) > 1 else None)
-    handles = [mpatches.Patch(facecolor=FILL[k], edgecolor=EDGE[k], linewidth=1.0, label=LABELS[k]) for k in ORDER]
+    handles = [mpatches.Patch(facecolor=COLOR[k], linewidth=0, label=LABELS[k]) for k in ORDER]
     fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.99 if len(rows) == 2 else 0.93),
                ncol=3 if len(rows) == 1 else 2, frameon=True, fancybox=False, edgecolor="black", borderpad=0.4,
                handlelength=1.2, handletextpad=0.5, columnspacing=0.9,

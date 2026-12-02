@@ -141,15 +141,14 @@ func ComputeLoadedLibrariesHash(pid int, excludePath string) (LoadedLibsDigest, 
 			if segSize <= 0 {
 				continue
 			}
-			data, err := ReadMemory(pid, seg.Start, segSize)
+			n, err := hashMemoryInto(hasher, pid, seg.Start, segSize)
 			if err != nil {
 				failed++
 				logger.Warn("[LIBS] Failed to read %s segment 0x%x-0x%x: %v", path, seg.Start, seg.End, err)
 				libSize = 0
 				break
 			}
-			hasher.Write(data)
-			libSize += len(data)
+			libSize += n
 		}
 
 		if libSize == 0 {

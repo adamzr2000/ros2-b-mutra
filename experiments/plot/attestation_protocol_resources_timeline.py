@@ -13,7 +13,7 @@ start of the round, prover.csv): the work behind each CPU peak, at the
 blockchain, at negligible CPU. Shows that the load is periodic and the
 sidecar idle most of the time.
 
-    python3 attestation_protocol_resources_timeline.py [--robots 4] [--run 15] [--robot robot1] [--network] [--data DIR]
+    python3 attestation_protocol_resources_timeline.py [--robots 4] [--run 20] [--robot robot1] [--network] [--data DIR]
 """
 
 import argparse
@@ -37,7 +37,7 @@ C_LINE, C_ROUND = plot_style.LINE["blue"], plot_style.FILL["grey"]
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--robots", type=int, default=4)
-    p.add_argument("--run", type=int, default=15)    # run 15: the cleanest example at 4 robots
+    p.add_argument("--run", type=int, default=20)    # run 20: the clearest example at 4 robots
     p.add_argument("--robot", default="robot1")
     p.add_argument("--network", action="store_true", help="add received and sent traffic panels")
     args, _ = p.parse_known_args()

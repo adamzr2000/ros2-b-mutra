@@ -316,7 +316,9 @@ def main():
     p.add_argument("--reps", type=int, default=3, help="repetitions of every scenario (default: 3)")
     p.add_argument("--scenarios", default="baseline,unmitigated,mitigated",
                    help="scenarios to run (default: baseline,unmitigated,mitigated)")
-    p.add_argument("--mitigated-ssp", default="10000,40000", help="SSPs of the mitigated runs (default: 10000,40000)")
+    p.add_argument("--mitigated-ssp", default="5000,10000,20000,40000",
+                   help="SSPs of the mitigated runs, as in the tamper-detection experiment "
+                        "(default: 5000,10000,20000,40000)")
     p.add_argument("--unmitigated-ssp", type=int, default=10000, help="SSP of the unmitigated runs (default: 10000)")
     p.add_argument("--baseline-ssp", type=int, default=10000, help="SSP of the baseline runs (default: 10000)")
     p.add_argument("--goal-x", type=float, default=60.0, help="goal distance in m (default: 60)")

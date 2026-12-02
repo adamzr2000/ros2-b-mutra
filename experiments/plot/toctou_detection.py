@@ -1,108 +1,93 @@
 #!/usr/bin/env python3
 """
-TOCTOU: share of tamper-run-restore attacks detected against the attack
-duration in measurement periods (tau / SSP), for the fixed and the
-exponential (random) measurement delay (experiment_toctou.py, trials.csv of
-<mode>-SSP<ms>/run*, complete trials only). Points: detected share with its
-95 % Wilson interval. Theory: 1 - exp(-tau/SSP) for the exponential delay;
-for the fixed delay, nothing before tau = SSP and everything after.
+TOCTOU: share of tamper-run-restore attacks detected by attack duration, for
+the fixed and the random (exponential) measurement interval
+(experiment_toctou.py, trials.csv of <mode>-SSP<ms>/run*, complete trials
+only, runs pooled). The attacker tampers right after a measurement and
+restores the code after the attack duration.
 
-POOL_SSP pools the SSPs of a mode (the result depends on tau / SSP only).
-With a single SSP, the top axis gives the attack duration in seconds.
+Drawn: the durations shorter than the SSP, the ones an attacker who knows a
+fixed schedule picks (with the fixed interval it is never caught; with the
+random one it can be, however short the attack). With --all, also the longer
+durations (the fixed interval catches all of them). Bars: detected share,
+labelled. The theory (random: 1 - exp(-duration / SSP)) is printed, not drawn.
 
-    python3 toctou_detection.py [--data DIR]
+    python3 toctou_detection.py [--all] [--data DIR]
 """
 
+import argparse
 import math
 from collections import defaultdict
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.ticker
 import numpy as np
+from matplotlib.ticker import PercentFormatter
 
 import plot_data
 import plot_style
 
-FONT_SCALE = 1.6
-POOL_SSP = True
-C_MODE = {"fixed": "#C97A2B", "exp": "#2E72B8"}
-LABEL = {"fixed": "fixed interval", "exp": "random interval"}
-MARKER = {"fixed": "s", "exp": "o"}
-X_LIM = (0.03, 3)
-
-
-def wilson(k, n, z=1.96):
-    p = k / n
-    d = 1 + z * z / n
-    c = (p + z * z / (2 * n)) / d
-    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return max(0.0, c - h), min(1.0, c + h)
+FONT_SCALE = 1.8
+BAR_W = 0.38
+MODES = [("fixed", "Fixed interval", "orange"), ("exp", "Random interval", "blue")]
 
 
 def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--all", action="store_true", help="also the durations from the SSP on")
+    args, _ = p.parse_known_args()
     data = plot_data.Data("toctou")
-    points = defaultdict(lambda: defaultdict(list))     # (mode, ssp or None) -> ratio -> [detected]
+    detected = defaultdict(lambda: defaultdict(list))   # mode -> duration (s) -> [0/1]
     ssps = set()
     for name, runs in data.conditions().items():
-        mode, ssp = name.split("-")[0], plot_data.field(name, "SSP")
-        ssps.add(ssp)
+        mode = name.split("-")[0]
+        ssps.add(plot_data.field(name, "SSP"))
         for run in runs:
             for t in run.csv("trials.csv"):
                 if t["complete"] == "1":
-                    points[(mode, None if POOL_SSP else ssp)][float(t["ratio"])].append(int(t["detected"]))
-    if not points:
+                    detected[mode][int(t["tau_ms"]) / 1000].append(int(t["detected"]))
+    if not detected:
         raise SystemExit("no TOCTOU trials")
+    if len(ssps) != 1:
+        raise SystemExit(f"one SSP expected, found {sorted(ssps)}")
+    ssp_s = ssps.pop() / 1000
+    measured = sorted({d for by_d in detected.values() for d in by_d})
+    theory = {d: 1 - math.exp(-d / ssp_s) for d in measured}
+    share_of = {m: {d: np.mean(detected[m][d]) if detected[m][d] else np.nan for d in measured} for m, _, _ in MODES}
+
+    plot_data.table(f"Detected attacks (SSP = {ssp_s:g} s)",
+                    ["Duration (s)"] + [f"{label} (detected/trials)" for _, label, _ in MODES] + ["Theory, random"],
+                    [[f"{d:g}"] + [f"{sum(detected[m][d])}/{len(detected[m][d])} = {share_of[m][d]:.0%}"
+                                   for m, _, _ in MODES] + [f"{theory[d]:.0%}"]
+                     for d in measured])
+    durations = measured if args.all else [d for d in measured if d < ssp_s]
+    share = {m: [share_of[m][d] for d in durations] for m, _, _ in MODES}
 
     plot_style.apply(FONT_SCALE)
-    fig, ax = plt.subplots(figsize=(8, 5))
-    x = np.logspace(np.log10(X_LIM[0]), np.log10(X_LIM[1]), 200)
-    ax.plot(x, 1 - np.exp(-x), color=C_MODE["exp"], lw=1.2, ls="--", label="theory, random interval")
-    ax.plot([X_LIM[0], 1, 1, X_LIM[1]], [0, 0, 1, 1], color=C_MODE["fixed"], lw=1.2, ls="--",
-            label="theory, fixed interval")
-    keys = sorted(points, key=lambda k: (k[0] != "exp", k[1] or 0))
-    shown = {}                       # curve -> ratio -> "k/n = rate [95% CI]"
-    for i, (mode, ssp) in enumerate(keys):
-        by_ratio = points[(mode, ssp)]
-        r = sorted(by_ratio)
-        n = [len(by_ratio[q]) for q in r]
-        k = [sum(by_ratio[q]) for q in r]
-        rate = [a / b for a, b in zip(k, n)]
-        lo, hi = zip(*(wilson(a, b) for a, b in zip(k, n)))
-        shift = 1.06 ** (i - (len(keys) - 1) / 2)           # side by side on the log axis
-        what = LABEL[mode] + ("" if ssp is None else f", SSP {ssp / 1000:g} s")
-        ax.errorbar([q * shift for q in r], rate, yerr=[np.subtract(rate, lo), np.subtract(hi, rate)],
-                    color=C_MODE[mode], marker=MARKER[mode], ms=7, lw=0, elinewidth=1.2, capsize=3,
-                    label=f"{what} (n = {min(n)} per point)")
-        shown[what] = {q: f"{a}/{b} = {a / b:.0%} [{l:.0%}, {h:.0%}]" for q, a, b, l, h in zip(r, k, n, lo, hi)}
-
-    ratios = sorted({q for row in shown.values() for q in row})
-    plot_data.table("Detected attacks: detected/trials = share [95% Wilson interval]",
-                    ["Duration (SSP)"] + list(shown) + ["Theory, random", "Theory, fixed"],
-                    [[f"{q:g}"] + [shown[c].get(q, "-") for c in shown]
-                     + [f"{1 - np.exp(-q):.0%}", "100%" if q >= 1 else "0%"] for q in ratios])
-
-    ax.set_xscale("log")
-    ax.set_xlim(*X_LIM)
-    ax.set_ylim(-0.03, 1.03)
-    ax.set_xlabel("Attack duration (in measurement periods)")
+    fig, ax = plt.subplots(figsize=(7.5, 4.4))
+    x = np.arange(len(durations))
+    for j, (m, label, color) in enumerate(MODES):
+        offset = (j - 0.5) * BAR_W
+        ax.bar(x + offset, share[m], BAR_W, color=plot_style.LINE[color], label=label, zorder=3,
+               **plot_style.BAR_KW)
+        for xi, v in zip(x + offset, share[m]):           # value on each bar (an empty bar is a measured 0%)
+            ax.text(xi, v + 0.01, f"{v:.0%}", ha="center", va="bottom", color=plot_style.LINE[color],
+                    fontsize=plt.rcParams["legend.fontsize"] * 0.85)
+    ax.set_xticks(x, [f"{d:g}" for d in durations])
+    ax.set_xlabel("Attack duration (s)")
     ax.set_ylabel("Detected attacks")
-    ticks = sorted({q for by_ratio in points.values() for q in by_ratio})
-    ax.set_xticks(ticks, [f"{q:g}" for q in ticks])
-    ax.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
-    ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0))
-    if len(ssps) == 1:
-        ssp_s = next(iter(ssps)) / 1000
-        top = ax.secondary_xaxis("top", functions=(lambda v: v * ssp_s, lambda v: v / ssp_s))
-        top.set_xticks([q * ssp_s for q in ticks], [f"{q * ssp_s:g}" for q in ticks])
-        top.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
-        top.set_xlabel(f"Attack duration (s), SSP = {ssp_s:g} s")
-    ax.grid(axis="both", **plot_style.GRID_KW)
+    top = max(max(v for v in share[m] if not np.isnan(v)) for m, _, _ in MODES)
+    ax.set_ylim(0, 1.1 if top > 0.6 else 0.5)
+    ax.set_yticks(np.linspace(0, 1, 6) if top > 0.6 else np.linspace(0, 0.5, 6))
+    ax.yaxis.set_major_formatter(PercentFormatter(1.0))
+    ax.grid(axis="y", **plot_style.GRID_KW)
     ax.tick_params(axis="both", **plot_style.TICK_KW)
-    ax.legend(fontsize="x-small", loc="upper left", frameon=False)
+    ax.set_axisbelow(True)
+    ax.legend( loc="upper left", frameon=True, fancybox=False, edgecolor="black",
+              fontsize=plt.rcParams["legend.fontsize"] * 0.9, handlelength=1.4)
     fig.tight_layout()
-    data.save(fig, "toctou_detection")
+    data.save(fig, "toctou_detection" + ("_all" if args.all else ""))
 
 
 if __name__ == "__main__":

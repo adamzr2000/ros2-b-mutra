@@ -35,9 +35,8 @@ SSP_MS = 10000
 ITERQ = 1
 FONT_SCALE = 1.8
 BAR_W = 0.55
-EDGE = plot_style.LINE["blue"]
-FILL = plot_style.FILL["blue"]
-HATCH_SENT = "///"          # sent traffic: same blue, hatched (readable in grayscale print)
+COLOR = plot_style.LINE["blue"]
+HATCH_SENT = "///"          # sent traffic: same blue, white hatching (readable in grayscale print)
 METRICS = ["cpu", "mem", "rx", "tx"]   # mem: Go heap in use (memory.csv), NaN without it
 
 
@@ -88,7 +87,7 @@ def main():
     letters = iter("abc")
     cols = [(f"({next(letters)}) CPU (% of one core)", "cpu", 2)]
     if with_mem:
-        cols.append((f"({next(letters)}) Peak memory in use (MB)", "mem", 1))
+        cols.append((f"({next(letters)}) Memory usage (MB)", "mem", 1))
     net = next(letters)
     cols += [(f"({net}) Received (KB/s)", "rx", 2), (f"({net}) Sent (KB/s)", "tx", 2)]
     pm = lambda v, d: f"{v[0]:.{d}f} ± {v[1]:.{d}f}"
@@ -105,8 +104,8 @@ def main():
     def bars(ax, metric, offset, width, hatch=None, label=None):
         vals = [stats[n][metric][0] for n in n_values]
         errs = [stats[n][metric][1] for n in n_values]
-        ax.bar(x + offset, vals, width, color=FILL, edgecolor=EDGE, linewidth=plot_style.BAR_LW, hatch=hatch,
-               label=label, zorder=3)
+        ax.bar(x + offset, vals, width, color=COLOR, edgecolor="white", hatch=hatch,   # edgecolor: the hatch colour
+               label=label, zorder=3, **plot_style.BAR_KW)
         ax.errorbar(x + offset, vals, yerr=errs, fmt="none", color="black", capsize=3, linewidth=1.0, zorder=4)
         return max(v + e for v, e in zip(vals, errs))
 
@@ -114,7 +113,7 @@ def main():
     w = BAR_W / 2
     tops.append(max(bars(axes[-1], "rx", -w / 2, w, label="Received"),
                     bars(axes[-1], "tx", w / 2, w, hatch=HATCH_SENT, label="Sent")))
-    ylabels = ["CPU usage (% of one core)"] + (["Peak memory in use (MB)"] if with_mem else []) + ["Network traffic (KB/s)"]
+    ylabels = ["CPU usage (% of one core)"] + (["Memory usage (MB)"] if with_mem else []) + ["Network traffic (KB/s)"]
     for ax, top, ylabel in zip(axes, tops, ylabels):
         ax.set_ylim(0, top * 1.18)
         ax.yaxis.set_major_locator(MaxNLocator(4))

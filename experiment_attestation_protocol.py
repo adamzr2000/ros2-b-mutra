@@ -206,12 +206,24 @@ def each(agents, fn):
         return list(pool.map(fn, agents))
 
 
+def status_or_none(agent):
+    """The agent's status; None when it does not answer in time (a busy sidecar: asked again later)."""
+    try:
+        return call(agent, "GET", "/status")["status"]
+    except requests.RequestException:
+        return None
+
+
 def wait_finished(robots, timeout):
     deadline = time.time() + timeout
+    slow = set()
     while time.time() < deadline:
-        pending = [a[0] for a, s in zip(robots, each(robots, lambda a: call(a, "GET", "/status")["status"]))
-                   if s != "finished"]
+        statuses = each(robots, status_or_none)
+        slow |= {a[0] for a, s in zip(robots, statuses) if s is None}
+        pending = [a[0] for a, s in zip(robots, statuses) if s != "finished"]
         if not pending:
+            if slow:
+                print(f"   (status asked again for {', '.join(sorted(slow))}: no answer in time once)")
             return True
         time.sleep(1)
     print(f"   ⚠️  not finished after {timeout:.0f}s: {', '.join(pending)}")

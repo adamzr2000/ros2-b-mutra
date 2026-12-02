@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"os"
 	"os/exec"
 	"strconv"
@@ -158,6 +159,47 @@ func ReadMemory(pid int, address uint64, size int) ([]byte, error) {
 	return data[:n], nil
 }
 
+// hashChunk is the size of the pieces in which HashMemory reads process memory.
+const hashChunk = 64 * 1024
+
+// HashMemory returns the SHA-256 (hex) of size bytes of a process's memory
+// from address, reading it in hashChunk pieces into one reused buffer. The
+// digest equals ComputeSHA256(ReadMemory(...)): the same bytes, in the same
+// order, are hashed; only the memory held while hashing differs (64 KB
+// instead of size). Like ReadMemory, it hashes the bytes read before a page
+// that cannot be read, and fails only when none can.
+func HashMemory(pid int, address uint64, size int) (string, error) {
+	h := sha256.New()
+	if _, err := hashMemoryInto(h, pid, address, size); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// hashMemoryInto writes size bytes of a process's memory from address into h,
+// in hashChunk pieces, and returns the number of bytes written.
+func hashMemoryInto(h hash.Hash, pid int, address uint64, size int) (int, error) {
+	file, err := os.Open(fmt.Sprintf("/proc/%d/mem", pid))
+	if err != nil {
+		return 0, &ComputeHashError{Message: fmt.Sprintf("Error opening process memory: %v", err)}
+	}
+	defer file.Close()
+	buf := make([]byte, min(hashChunk, size))
+	total := 0
+	for total < size {
+		n, err := file.ReadAt(buf[:min(len(buf), size-total)], int64(address)+int64(total))
+		h.Write(buf[:n])
+		total += n
+		if err != nil || n == 0 {
+			if total == 0 {
+				return 0, &ComputeHashError{Message: fmt.Sprintf("Error reading process memory: %v", err)}
+			}
+			break // a page that cannot be read: the bytes before it are hashed, as ReadMemory does
+		}
+	}
+	return total, nil
+}
+
 // ComputeSHA256 computes SHA256 hash of data
 func ComputeSHA256(data []byte) string {
 	hash := sha256.Sum256(data)
@@ -196,12 +238,10 @@ func ComputeProgramHash(programName string, textSize, offset int) (string, error
 	logger.Debug("Using text_size: %d", textSize)
 
 	logger.Debug("Reading %d bytes of memory from address 0x%x for PID %d", textSize, beginAddress, pid)
-	memoryContent, err := ReadMemory(pid, beginAddress, textSize)
+	hashResult, err := HashMemory(pid, beginAddress, textSize)
 	if err != nil {
 		return "", err
 	}
-
-	hashResult := ComputeSHA256(memoryContent)
 	logger.Debug("Computed hash: %s...%s", hashResult[:8], hashResult[len(hashResult)-8:])
 
 	return hashResult, nil
@@ -255,12 +295,10 @@ func ComputeProgramHashWithPrefix(programName string, textSize int, prefixHex st
 	logger.Debug("Using text_size: %d", textSize)
 
 	logger.Debug("Reading %d bytes of memory from address 0x%x for PID %d", textSize, beginAddress, pid)
-	memoryContent, err := ReadMemory(pid, beginAddress, textSize)
+	hashResult, err := HashMemory(pid, beginAddress, textSize)
 	if err != nil {
 		return "", err
 	}
-
-	hashResult := ComputeSHA256(memoryContent)
 	logger.Debug("Computed hash: %s...%s", hashResult[:8], hashResult[len(hashResult)-8:])
 
 	return hashResult, nil

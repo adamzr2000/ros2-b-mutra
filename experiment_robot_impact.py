@@ -2,9 +2,10 @@
 """Robot impact experiment (contract V3): does the sidecar disturb the robot
 application when it measures the robot's process memory at a high rate?
 
-Setup: one Gazebo robot, sidecar without CPU cap; --ssp/--iterq size the
-contract's freshness window for the fastest condition (10 ms x 500):
-  ./start.sh --robots 1 --no-cpu-limit --ssp 10 --iterq 500
+Setup, deployed by this script (./stop.sh, then START_ARGS, plus --gpu):
+one Gazebo robot, sidecar without CPU cap; --ssp/--iterq size the contract's
+freshness window for the fastest condition (10 ms x 500). The output of
+start.sh goes to experiments/data/.robot-impact-start.log.
 
 Measured: the arrivals of /robot1/tf, published at ~30 Hz by
 robot_state_publisher, the attested process, as received by the topic
@@ -25,6 +26,13 @@ before the next one. Before the first run, one round is attested and not recorde
 warms up the agents, checks that attestation succeeds and times one
 measurement on this hardware.
 
+The robot and its sidecar are pinned to the same CPU core for the whole
+experiment, every condition included (docker update; every core again at the
+end): the worst case, where measuring competes with the attested process for
+one core. Unpinned on a many-core host they never compete. The core is the
+host's last one, or --cores. The Gazebo simulator runs in its own container
+and is not pinned, so the simulation itself is not slowed down.
+
 Each condition of each run is written to
 experiments/data/robot-impact/<condition>/runNN/:
   meta.json      setup, condition, K, window, memory reads and rounds in it
@@ -36,8 +44,8 @@ have the same setup. What a check finds is listed under "problems" in
 meta.json. One experiment runs at a time; Ctrl-C stops the sidecar and the
 condition in progress is not written.
 
-Example:
-  python3 experiment_robot_impact.py --runs 3 --window 60
+Example (~25 min, with the deployment):
+  python3 experiment_robot_impact.py --runs 3 --window 60 --gpu
 """
 
 import argparse
@@ -55,6 +63,8 @@ import requests
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT_ROOT = os.path.join(ROOT, "experiments", "data", "robot-impact")
 LOCK = os.path.join(ROOT, "experiments", "data", ".experiment.lock")  # one experiment at a time on the stack
+START_ARGS = ["--robots", "1", "--no-cpu-limit", "--ssp", "10", "--iterq", "500"]
+START_LOG = os.path.join(ROOT, "experiments", "data", ".robot-impact-start.log")
 SIDECAR = "http://localhost:8001"  # robot1-sidecar
 SECAAS = "http://localhost:8000"
 TOPICS = "http://localhost:7001"   # topic collector
@@ -68,8 +78,8 @@ TF_HZ = 30               # robot_state_publisher's rate
 ARRIVAL_COLUMNS = ["t_recv_ns", "ros_stamp_ns"]
 RESOURCE_COLUMNS = ["t_ms", "container", "cpu_percent", "mem_mb", "net_rx_kb", "net_tx_kb"]
 # meta.json keys that must be equal for all the runs of a condition folder.
-SETUP_KEYS = ["contract", "dummy", "robots", "sidecar_cpu_limit", "gazebo_world", "block_period_s",
-              "window_s", "settle_s", "cooldown_s", "iterq"]
+SETUP_KEYS = ["contract", "dummy", "robots", "sidecar_cpu_limit", "gpu", "gazebo_world", "block_period_s",
+              "window_s", "settle_s", "cooldown_s", "iterq", "cores"]
 
 HTTP = requests.Session()
 
@@ -82,6 +92,27 @@ def read_env():
             if sep and not key.startswith("#"):
                 env[key.strip()] = val.strip()
     return env
+
+
+def deploy(gpu):
+    """A fresh stack with the experiment's setup (./stop.sh, ./start.sh START_ARGS)."""
+    cmd = [os.path.join(ROOT, "start.sh"), *START_ARGS] + (["--gpu"] if gpu else [])
+    print(f"── deploying: ./start.sh {' '.join(cmd[1:])} (log: {os.path.relpath(START_LOG, ROOT)})")
+    subprocess.run([os.path.join(ROOT, "stop.sh")], cwd=ROOT, capture_output=True, text=True)
+    out = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    with open(START_LOG, "w") as f:
+        f.write(out.stdout + out.stderr)
+    if out.returncode != 0:
+        sys.exit(f"start.sh failed: see {os.path.relpath(START_LOG, ROOT)}")
+    deadline = time.time() + 120
+    while True:                      # the sidecar answers once it is up
+        try:
+            get(f"{SIDECAR}/status", timeout=5)
+            return
+        except requests.RequestException:
+            if time.time() > deadline:
+                sys.exit("the sidecar does not answer after start.sh: check its logs (docker logs robot1-sidecar)")
+            time.sleep(2)
 
 
 def post(url, **kw):
@@ -135,6 +166,13 @@ def start_topic_collector():
             pass
         time.sleep(2)
     sys.exit("no /robot1/tf message at the topic collector: is the Gazebo robot running?")
+
+
+def pin(cores):
+    """Pin the robot and its sidecar to the given CPU cores (docker update, on the running containers)."""
+    out = subprocess.run(["docker", "update", "--cpuset-cpus", cores, *CONTAINERS], capture_output=True, text=True)
+    if out.returncode != 0:
+        sys.exit(f"cannot pin {', '.join(CONTAINERS)} to cores {cores}:\n{out.stderr}")
 
 
 def stop_sidecar():
@@ -264,43 +302,46 @@ def run_condition(name, ssp_ms, args, setup, read_ms):
 # ── main ──────────────────────────────────────────────────────────────────────
 
 def main():
-    env = read_env()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--runs", type=int, default=3, help="runs; each one records every condition (default: 3)")
     p.add_argument("--window", type=int, default=60, help="seconds recorded per condition (default: 60)")
     p.add_argument("--settle", type=int, default=10, help="seconds attested before recording (default: 10)")
     p.add_argument("--cooldown", type=int, default=5, help="seconds of rest after each condition (default: 5)")
-    p.add_argument("--ssp", default="10000,5000,1000,100,10", help="SSPs in ms (default: 10000,5000,1000,100,10)")
+    p.add_argument("--ssp", default="10000,1000,100,10", help="SSPs in ms (default: 10000,1000,100,10)")
+    p.add_argument("--cores", default=str(os.cpu_count() - 1),
+                   help="CPU core(s) the robot and its sidecar share, e.g. 2 or 2,3 (default: the last core)")
+    p.add_argument("--gpu", action="store_true", help="NVIDIA GPU for the Gazebo server (start.sh --gpu)")
     args = p.parse_args()
     ssps = [int(s) for s in args.ssp.split(",")]
-
-    if env.get("CONTRACT") != "AttestationManagerV3":
-        sys.exit("experiment_robot_impact.py measures contract V3: deploy it with ./start.sh --contract v3")
-    if env.get("DUMMY") == "TRUE" or env.get("N_ROBOTS") != "1" or env.get("DEPLOY_MODE") == "remote":
-        sys.exit("experiment_robot_impact.py needs one local Gazebo robot: "
-                 "./start.sh --robots 1 --no-cpu-limit --ssp 10 --iterq 500")
-    with open(os.path.join(ROOT, "blockchain/quorum-test-network/config/besu/genesis.json")) as f:
-        block_period = json.load(f)["config"]["qbft"]["blockperiodseconds"]
-
-    setup = {
-        "contract": env["CONTRACT"], "dummy": False, "robots": 1, "sidecar_cpu_limit": env.get("CPU_LIMIT"),
-        "gazebo_world": env.get("GAZEBO_WORLD"), "block_period_s": block_period,
-        "window_s": args.window, "settle_s": args.settle, "cooldown_s": args.cooldown, "iterq": f"{BATCH_MS} ms / (SSP + measurement)",
-    }
-    conditions = [("baseline", None)] + [(f"SSP{s}", s) for s in ssps]
-    for name, _ in conditions:
-        check_condition(condition_dir(name), setup)
 
     lock = open(LOCK, "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         sys.exit("another experiment is running on this stack")
+    deploy(args.gpu)
+    env = read_env()
+    if env.get("CONTRACT") != "AttestationManagerV3":
+        sys.exit("experiment_robot_impact.py measures contract V3: set CONTRACT in .env to AttestationManagerV3")
+    with open(os.path.join(ROOT, "blockchain/quorum-test-network/config/besu/genesis.json")) as f:
+        block_period = json.load(f)["config"]["qbft"]["blockperiodseconds"]
+
+    setup = {
+        "contract": env["CONTRACT"], "dummy": False, "robots": 1, "sidecar_cpu_limit": env.get("CPU_LIMIT"),
+        "gpu": args.gpu,
+        "gazebo_world": env.get("GAZEBO_WORLD"), "block_period_s": block_period,
+        "window_s": args.window, "settle_s": args.settle, "cooldown_s": args.cooldown, "iterq": f"{BATCH_MS} ms / (SSP + measurement)",
+        "cores": args.cores,   # the robot and its sidecar pinned to these cores (shared)
+    }
+    conditions = [("baseline", None)] + [(f"SSP{s}", s) for s in ssps]
+    for name, _ in conditions:
+        check_condition(condition_dir(name), setup)
 
     if "measurements" not in counters():
-        sys.exit("the sidecar does not count its memory reads: rebuild it (make attestation-sidecar) "
-                 "and ./start.sh again")
-    print(f"setup: 1 Gazebo robot, sidecar CPU limit {setup['sidecar_cpu_limit']}, conditions "
+        sys.exit("the sidecar does not count its memory reads: rebuild it (cd dockerfiles && make attestation-sidecar)")
+    pin(args.cores)
+    print(f"setup: 1 Gazebo robot, sidecar CPU limit {setup['sidecar_cpu_limit']}, "
+          f"robot and sidecar pinned to core(s) {args.cores}, conditions "
           f"{', '.join(n for n, _ in conditions)}, {args.runs} run(s) of {args.window} s each")
     try:
         stop_sidecar()
@@ -316,8 +357,7 @@ def main():
         deadline = time.time() + 60
         while get(f"{SIDECAR}/status").get("status") != "finished":
             if time.time() > deadline:
-                sys.exit("the warm-up round did not succeed: check the sidecar's logs. If its image was "
-                         "rebuilt, its references changed: run ./start.sh again")
+                sys.exit("the warm-up round did not succeed: check the sidecar's logs")
             time.sleep(1)
         stop_sidecar()
         read_ms = round(get(f"{SIDECAR}/results")["prover"][0]["evidence_ms"], 1)
@@ -329,7 +369,7 @@ def main():
             needed = -(-2 * int(batch_ms) // (block_period * 1000)) + 15
             if needed > int(env["FRESHNESS_BLOCKS"]):
                 sys.exit(f"SSP {ssp} ms with K={k} needs a freshness window of {needed} blocks, the contract has "
-                         f"{env['FRESHNESS_BLOCKS']}: ./start.sh --robots 1 --no-cpu-limit --ssp 10 --iterq 500")
+                         f"{env['FRESHNESS_BLOCKS']}: raise --iterq in START_ARGS")
 
         for i in range(1, args.runs + 1):
             order = random.sample(conditions, len(conditions))
@@ -341,6 +381,7 @@ def main():
         stop_all()
         sys.exit(130)
     finally:
+        pin(f"0-{os.cpu_count() - 1}")    # every core again, as start.sh left them
         with open(os.path.join(ROOT, "experiments", "data", ".topic-collector.log"), "w") as f:
             subprocess.run(["docker", "logs", "topic-collector"], stdout=f, stderr=subprocess.STDOUT)
         compose("rm", "-sf", "topic-collector")
