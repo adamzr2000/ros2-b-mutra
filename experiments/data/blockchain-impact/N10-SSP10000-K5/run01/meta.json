@@ -1,0 +1,54 @@
+{
+  "contract": "AttestationManagerV3",
+  "robots": 10,
+  "ssp_ms": 10000,
+  "jury_size": 2,
+  "jury_threshold": 2,
+  "jury_timeout_blocks": 5,
+  "freshness_blocks": 105,
+  "block_period_s": 2,
+  "sidecar_cpu_limit": "0.4",
+  "deploy_mode": "remote",
+  "hosts": [
+    "10.5.1.20"
+  ],
+  "window_s": 600,
+  "cooldown_s": 20,
+  "condition": "K5",
+  "iterq": 5,
+  "start_offsets_ms": {
+    "robot1": 16296,
+    "robot2": 8202,
+    "robot3": 47046,
+    "robot4": 48176,
+    "robot5": 36265,
+    "robot6": 13017,
+    "robot7": 25947,
+    "robot8": 13480,
+    "robot9": 46091,
+    "robot10": 43465
+  },
+  "settle_s": 92.2,
+  "first_block": 815,
+  "last_block": 1114,
+  "window_measured_s": 600.05,
+  "t_start": "2026-12-01T14:15:33+0100",
+  "validator_db_bytes_start": {
+    "quorum-test-network-validator1-1": 3116023,
+    "quorum-test-network-validator2-1": 3116116,
+    "quorum-test-network-validator3-1": 3116023,
+    "quorum-test-network-validator4-1": 3116023
+  },
+  "validator_db_bytes_end": {
+    "quorum-test-network-validator1-1": 5672312,
+    "quorum-test-network-validator2-1": 5672395,
+    "quorum-test-network-validator3-1": 5672312,
+    "quorum-test-network-validator4-1": 5672312
+  },
+  "secaas_db_bytes_start": 8258415,
+  "secaas_db_bytes_end": 8258415,
+  "rounds": 120,
+  "problems": [],
+  "gas_estimate_retries": 0,
+  "git_commit": "02bc0590"
+}

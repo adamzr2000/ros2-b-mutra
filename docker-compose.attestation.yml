@@ -4,6 +4,7 @@
 services:
   robot1-sidecar:
     container_name: robot1-sidecar
+    restart: on-failure:5
     image: attestation-sidecar:latest
     environment:
       - CONFIG_PATH=/config/robot1.json
@@ -40,6 +41,7 @@ services:
 
   robot2-sidecar:
     container_name: robot2-sidecar
+    restart: on-failure:5
     image: attestation-sidecar:latest
     environment:
       - CONFIG_PATH=/config/robot2.json
@@ -76,6 +78,7 @@ services:
 
   robot3-sidecar:
     container_name: robot3-sidecar
+    restart: on-failure:5
     image: attestation-sidecar:latest
     environment:
       - CONFIG_PATH=/config/robot3.json
@@ -112,6 +115,7 @@ services:
 
   robot4-sidecar:
     container_name: robot4-sidecar
+    restart: on-failure:5
     image: attestation-sidecar:latest
     environment:
       - CONFIG_PATH=/config/robot4.json

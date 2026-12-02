@@ -2,9 +2,9 @@
 """
 Resources of the attestation sidecar per robot, by number of robots, in the
 continuous phase (resources.csv of experiment_attestation_protocol.py, one
-sample per second per sidecar). Panels: CPU (% of one core); memory in use (MB:
-the Go heap live after each garbage collection, memory.csv), when the runs
-have it; network traffic (KB/s received and sent; the collector's counters
+sample per second per sidecar). Panels: CPU (% of one core); peak memory in
+use (MB: the highest Go heap live after a garbage collection, per sidecar,
+memory.csv), when the runs have it; network traffic (KB/s received and sent; the collector's counters
 are cumulative, so a sidecar's rate is its last value over the sampled
 time). The resident memory of resources.csv is not plotted: it also holds
 garbage not yet collected, so it varies with when the garbage collector
@@ -61,7 +61,9 @@ def run_values(run):
             if int(r["gc_cycles"]) > 0:                # the live heap is known after the first collection
                 mem[r["robot"]].append(num(r["heap_live_mb"]))
     return {"cpu": np.mean([np.mean(v) for v in cpu.values()]),
-            "mem": np.mean([np.mean(v) for v in mem.values()]) if mem else np.nan,
+            # peak per sidecar: the live heap is read at each garbage collection, so its mean depends on
+            # whether a collection fell while the evidence buffer was in use; its peak does not
+            "mem": np.mean([np.max(v) for v in mem.values()]) if mem else np.nan,
             "rx": np.mean([v[0] for v in rates.values()]),
             "tx": np.mean([v[1] for v in rates.values()])}
 
@@ -86,7 +88,7 @@ def main():
     letters = iter("abc")
     cols = [(f"({next(letters)}) CPU (% of one core)", "cpu", 2)]
     if with_mem:
-        cols.append((f"({next(letters)}) Memory in use (MB)", "mem", 1))
+        cols.append((f"({next(letters)}) Peak memory in use (MB)", "mem", 1))
     net = next(letters)
     cols += [(f"({net}) Received (KB/s)", "rx", 2), (f"({net}) Sent (KB/s)", "tx", 2)]
     pm = lambda v, d: f"{v[0]:.{d}f} ± {v[1]:.{d}f}"
@@ -112,7 +114,7 @@ def main():
     w = BAR_W / 2
     tops.append(max(bars(axes[-1], "rx", -w / 2, w, label="Received"),
                     bars(axes[-1], "tx", w / 2, w, hatch=HATCH_SENT, label="Sent")))
-    ylabels = ["CPU usage (% of one core)"] + (["Memory in use (MB)"] if with_mem else []) + ["Network traffic (KB/s)"]
+    ylabels = ["CPU usage (% of one core)"] + (["Peak memory in use (MB)"] if with_mem else []) + ["Network traffic (KB/s)"]
     for ax, top, ylabel in zip(axes, tops, ylabels):
         ax.set_ylim(0, top * 1.18)
         ax.yaxis.set_major_locator(MaxNLocator(4))

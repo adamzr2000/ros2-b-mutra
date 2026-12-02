@@ -1,0 +1,48 @@
+{
+  "contract": "AttestationManagerV3",
+  "robots": 4,
+  "ssp_ms": 10000,
+  "jury_size": 2,
+  "jury_threshold": 2,
+  "jury_timeout_blocks": 5,
+  "freshness_blocks": 105,
+  "block_period_s": 2,
+  "sidecar_cpu_limit": "0.4",
+  "deploy_mode": "remote",
+  "hosts": [
+    "10.5.1.20"
+  ],
+  "window_s": 600,
+  "cooldown_s": 20,
+  "condition": "K1",
+  "iterq": 1,
+  "start_offsets_ms": {
+    "robot1": 4778,
+    "robot2": 4298,
+    "robot3": 3997,
+    "robot4": 507
+  },
+  "settle_s": 8.8,
+  "first_block": 400,
+  "last_block": 699,
+  "window_measured_s": 600.02,
+  "t_start": "2026-12-01T13:13:06+0100",
+  "validator_db_bytes_start": {
+    "quorum-test-network-validator1-1": 2022230,
+    "quorum-test-network-validator2-1": 2022302,
+    "quorum-test-network-validator3-1": 2022230,
+    "quorum-test-network-validator4-1": 2022230
+  },
+  "validator_db_bytes_end": {
+    "quorum-test-network-validator1-1": 6058530,
+    "quorum-test-network-validator2-1": 6058602,
+    "quorum-test-network-validator3-1": 6058530,
+    "quorum-test-network-validator4-1": 6058530
+  },
+  "secaas_db_bytes_start": 8258415,
+  "secaas_db_bytes_end": 8258415,
+  "rounds": 240,
+  "problems": [],
+  "gas_estimate_retries": 0,
+  "git_commit": "02bc0590"
+}
