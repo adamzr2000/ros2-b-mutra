@@ -1,0 +1,42 @@
+{
+  "phase": "continuous",
+  "robots": 10,
+  "ssp_ms": 10000,
+  "iterq": 1,
+  "contract": "AttestationManagerV3",
+  "jury_size": 2,
+  "jury_threshold": 2,
+  "jury_timeout_blocks": 5,
+  "freshness_blocks": 15,
+  "block_period_s": 2,
+  "sidecar_cpu_limit": "0.4",
+  "dummy": true,
+  "deploy_mode": "remote",
+  "hosts": [
+    "10.5.1.20"
+  ],
+  "ssp_mode": "fixed",
+  "rounds_per_robot": 10,
+  "start_offsets_ms": {
+    "robot1": 9820,
+    "robot2": 9407,
+    "robot3": 1351,
+    "robot4": 1973,
+    "robot5": 1885,
+    "robot6": 2274,
+    "robot7": 5016,
+    "robot8": 7931,
+    "robot9": 704,
+    "robot10": 3228
+  },
+  "block_phase_ms": null,
+  "first_block": 1079,
+  "last_block": 1132,
+  "t_start": "2026-12-02T20:31:48+0100",
+  "duration_s": 107.4,
+  "all_success": true,
+  "problems": [],
+  "gas_estimate_retries": 0,
+  "secaas_retries": 0,
+  "git_commit": "d2a0b4de"
+}
