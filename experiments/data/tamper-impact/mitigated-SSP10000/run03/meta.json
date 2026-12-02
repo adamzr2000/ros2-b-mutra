@@ -1,0 +1,37 @@
+{
+  "contract": "AttestationManagerV3",
+  "robots": 4,
+  "victim": "robot3 formation_agent (constant-turn fault)",
+  "goal_x": 60.0,
+  "window_s": 400,
+  "attack_delay_s": 60,
+  "k_form": 1.5,
+  "k_att": 0.8,
+  "formation_scale": 2.0,
+  "poll_interval_s": 0.2,
+  "gpu": true,
+  "sidecar_cpu_limit": "0.4",
+  "iterq": 1,
+  "jury_size": 2,
+  "jury_threshold": 2,
+  "scenario": "mitigated-SSP10000",
+  "ssp_ms": 10000,
+  "mitigation": true,
+  "attack": true,
+  "t_deploy": "2026-12-02T15:00:13+0100",
+  "t_tamper_ms": 1796220162497,
+  "failure_events": [
+    [
+      82.3,
+      "robot3"
+    ]
+  ],
+  "t_inject_s": 68.7,
+  "t_detect_s": 82.3,
+  "t_attack_to_detect_s": 13.595,
+  "progress_pct": 99.99,
+  "cumulative_damage": 43.4907,
+  "gas_estimate_retries": 0,
+  "problems": [],
+  "git_commit": "f3fae734"
+}

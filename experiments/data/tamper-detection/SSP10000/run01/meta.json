@@ -1,0 +1,28 @@
+{
+  "contract": "AttestationManagerV3",
+  "robots": 4,
+  "target": "robot1 robot_state_publisher",
+  "tampering": "1 byte of 0x90 (NOP) at .text + 0x2000 (tools/tamper.sh)",
+  "gazebo_world": "empty",
+  "sidecar_cpu_limit": "0.4",
+  "jury_size": 2,
+  "jury_threshold": 2,
+  "block_period_s": 2,
+  "iterq": 1,
+  "cooldown_s": 20,
+  "ssp_ms": 10000,
+  "trials": 10,
+  "detected": 10,
+  "start_offsets_ms": {
+    "robot1": 0,
+    "robot2": 3605,
+    "robot3": 8659,
+    "robot4": 9287
+  },
+  "first_block": 812,
+  "last_block": 921,
+  "gas_estimate_retries": 0,
+  "t_start": "2026-12-02T10:55:58+0100",
+  "problems": [],
+  "git_commit": "f3fae734"
+}

@@ -1,0 +1,33 @@
+{
+  "run_tag": "run",
+  "mode": "formation",
+  "pose_source": "ground_truth",
+  "mitigation": false,
+  "compromised": "robot3",
+  "formation_scale": 2.0,
+  "goal": [
+    60.0,
+    0.0
+  ],
+  "window_s": 403.53,
+  "t_inject_wall": "2026-12-02T13:24:06.458Z",
+  "t_inject_s": 68.691,
+  "t_detect_s": 82.34,
+  "t_attack_to_detect_s": 13.649,
+  "final_progress_m": 19.818,
+  "goal_distance_m": 59.9999,
+  "progress_pct": 33.03,
+  "ife_compromise": 64.2075,
+  "ife_window_s": 334.84,
+  "ife_remaining": 64.2075,
+  "cumulative_damage": 64.607,
+  "tte_rmse_m": 0.6886,
+  "max_formation_error_m": 0.1998,
+  "robots": [
+    "robot1",
+    "robot2",
+    "robot3",
+    "robot4"
+  ],
+  "csv": "experiments/data/tamper-impact/.staging/formation-run.csv"
+}

@@ -1,0 +1,216 @@
+✅ .env updated (Robots: 4, Mode: local, Contract: AttestationManagerV3, Auto: TRUE, Rounds: 0, SSP: 40000ms (fixed), CPU: 0.4, IterQ: 1)
+🔧 Generating compose files for 4 robot(s) [mode: local]...
+✅ /home/nextnet/ros2-b-mutra/docker-compose.robots.yml  (4 robots, Gazebo mode, formation d=2.0)
+✅ /home/nextnet/ros2-b-mutra/docker-compose.attestation.yml  (4 sidecars, image: attestation-sidecar:latest, ports 8001–8004)
+
+🧹 Resetting local EventWatcher checkpoints...
+
+[1m*************************************
+Quorum Dev Quickstart
+*************************************[m
+Start network
+--------------------
+Starting network...
+----------------------------------
+Endpoints
+----------------------------------
+JSON-RPC HTTP (validator1..4) : http://localhost:21001 .. 21004
+Dashboards                    : off (./start.sh --dashboards)
+ℹ️  Loaded private key from blockchain/quorum-test-network/config/nodes/validator1/accountPrivateKey
+🚀 Deploying smart contract
+Private Key: [HIDDEN]
+RPC URL    : http://localhost:21001
+Chain ID   : 1337
+Contract   : AttestationManagerV3
+[dotenv@17.2.1] injecting env (0) from .env -- tip: 📡 observe env with Radar: https://dotenvx.com/radar
+Downloading compiler 0.8.28
+Downloading compiler 0.8.28
+Compiled 3 Solidity files successfully (evm target: paris).
+[dotenv@17.2.1] injecting env (0) from .env -- tip: 📡 auto-backup env with Radar: https://dotenvx.com/radar
+Deployer: 0xed9d02e382b34818e88B88a309c7fe71E65f419d
+Admins     : 0xb30f304642de3fee4365ed5cd06ea2e69d3fd0ca,0x0886328869e4e1f401e1052a5f4aae8b45f42610,0xf48de4a0c2939e62891f3c6aca68982975477e45 (threshold 2)
+Jury       : 2 of 2, timeout 5 blocks
+Freshness  : evidence bound to a block at most 15 blocks old
+AttestationManagerV3 deployed at: 0x1932c48b2bF8102Ba33B4A6B545C32236e342f34
+Saved to /smart-contracts/deployments/besu-AttestationManagerV3.json
+🔧 Generating agent configs (contract: AttestationManagerV3, blockchain-host: host.docker.internal)...
+ℹ️  Using contract: AttestationManagerV3  (0x1932c48b2bF8102Ba33B4A6B545C32236e342f34)
+Successfully created 100 robot configs in /home/nextnet/ros2-b-mutra/config and ref-measurements in /home/nextnet/ros2-b-mutra/ref-measurements.
+ℹ️  Using contract: AttestationManagerV3  (0x1932c48b2bF8102Ba33B4A6B545C32236e342f34)
+Successfully created 100 robot configs in /home/nextnet/ros2-b-mutra/config-dummy.
+
+⏳ Waiting for SECaaS API to be ready at http://localhost:8000...
+   (Attempt 1/30) Still waiting...
+   (Attempt 2/30) Still waiting...
+✅ SECaaS is UP and running!
+🔄 Synchronizing agent signatures to PostgreSQL...
+{
+  "message": "Sync completed. 4/4 agents updated.",
+  "details": [
+    {
+      "agent": "robot1",
+      "status": "synced",
+      "address": "0x0ba0690b0b7e10ebe67026b6bf49c92dfe32e419"
+    },
+    {
+      "agent": "robot2",
+      "status": "synced",
+      "address": "0x7b2a775383f0f3beebc8cee063e20df3e296487e"
+    },
+    {
+      "agent": "robot3",
+      "status": "synced",
+      "address": "0xd58df39bc1ea89717dfb2c68fe80423dc953b55e"
+    },
+    {
+      "agent": "robot4",
+      "status": "synced",
+      "address": "0xdce8a9e9aa18b63433ddbeea5f05ec59266cd27b"
+    }
+  ]
+}
+✅ Sync complete.
+
+🔧 Bootstrapping real reference measurements (robot1 on localhost)...
+   (Attempt 1/70) Waiting for /digest...
+   (Attempt 2/70) Waiting for /digest...
+   (Attempt 3/70) Waiting for /digest...
+   (Attempt 4/70) Waiting for /digest...
+   (Attempt 5/70) Waiting for /digest...
+   (Attempt 6/70) Waiting for /digest...
+   (Attempt 7/70) Waiting for /digest...
+   (Attempt 8/70) Waiting for /digest...
+   (Attempt 9/70) Waiting for /digest...
+   (Attempt 10/70) Waiting for /digest...
+   (Attempt 11/70) Waiting for /digest...
+   (Attempt 12/70) Waiting for /digest...
+   (Attempt 13/70) Waiting for /digest...
+   (Attempt 14/70) Waiting for /digest...
+   (Attempt 15/70) Waiting for /digest...
+   (Attempt 16/70) Waiting for /digest...
+   (Attempt 17/70) Waiting for /digest...
+   (Attempt 18/70) Waiting for /digest...
+   (Attempt 19/70) Waiting for /digest...
+   (Attempt 20/70) Waiting for /digest...
+   (Attempt 21/70) Waiting for /digest...
+   (Attempt 22/70) Waiting for /digest...
+✅ robot1 /digest is ready.
+-> Querying sidecar at localhost:8001/digest ...
+   robot_hash               = 86e1aeda5138cee7cdb7f60974eda0a4df29b89b0b8413a63516a9221caaf238
+   attestation_sidecar_hash = 055bc00a90e288b9b95f81029abeac7a77e383055954ce39ee5094549cc43744
+   combined_hash            = 916355fa55d0879a96cc291b4d341358271ac2ba5df4f50f23e1fbf169b8ee88
+-> Patched 4/4 files in ./ref-measurements
+-> Syncing SECaaS at http://localhost:8000 ...
+{"message":"Sync completed. 4/4 agents updated.","details":[{"agent":"robot1","status":"synced","address":"0x0ba0690b0b7e10ebe67026b6bf49c92dfe32e419"},{"agent":"robot2","status":"synced","address":"0x7b2a775383f0f3beebc8cee063e20df3e296487e"},{"agent":"robot3","status":"synced","address":"0xd58df39bc1ea89717dfb2c68fe80423dc953b55e"},{"agent":"robot4","status":"synced","address":"0xdce8a9e9aa18b63433ddbeea5f05ec59266cd27b"}]}
+⚓ Anchoring references on chain...
+[dotenv@17.2.1] injecting env (0) from .env -- tip: 🛠️  run anywhere with `dotenvx run -- yourcommand`
+Downloading compiler 0.8.28
+Downloading compiler 0.8.28
+Compiled 3 Solidity files successfully (evm target: paris).
+[dotenv@17.2.1] injecting env (0) from .env -- tip: 📡 version env with Radar: https://dotenvx.com/radar
+Admin 0xb30f304642dE3feE4365ed5cD06ea2E69d3FD0cA approved 4 references
+[dotenv@17.2.1] injecting env (0) from .env -- tip: ⚙️  load multiple .env files with { path: ['.env.local', '.env'] }
+Downloading compiler 0.8.28
+Downloading compiler 0.8.28
+Compiled 3 Solidity files successfully (evm target: paris).
+[dotenv@17.2.1] injecting env (0) from .env -- tip: 🔐 prevent committing .env to code: https://dotenvx.com/precommit
+Admin 0x0886328869e4e1F401E1052a5F4aaE8B45f42610 approved 4 references
+▶ Auto-starting attestation workers (SECaaS + sidecars)...
+{
+  "message": "Attestation started."
+}
+{"message":"Attestation started."}
+{"message":"Attestation started."}
+{"message":"Attestation started."}
+{"message":"Attestation started."}
+
+🛰️  Starting formation orchestrator (mitigation=true, scale=2.0, run-tag=run)...
+   Logs will appear in experiments/data/tamper-impact/.staging/formation-run.csv
+🎉 All done.
+ Network quorum-dev-quickstart Creating 
+ Network quorum-dev-quickstart Created 
+ Container quorum-test-network-validator1-1 Creating 
+ Container quorum-test-network-validator1-1 Created 
+ Container quorum-test-network-validator2-1 Creating 
+ Container quorum-test-network-validator4-1 Creating 
+ Container quorum-test-network-validator3-1 Creating 
+ Container quorum-test-network-validator4-1 Created 
+ Container quorum-test-network-validator3-1 Created 
+ Container quorum-test-network-validator2-1 Created 
+ Container quorum-test-network-validator1-1 Starting 
+ Container quorum-test-network-validator1-1 Started 
+ Container quorum-test-network-validator2-1 Starting 
+ Container quorum-test-network-validator4-1 Starting 
+ Container quorum-test-network-validator3-1 Starting 
+ Container quorum-test-network-validator4-1 Started 
+ Container quorum-test-network-validator3-1 Started 
+ Container quorum-test-network-validator2-1 Started 
+ Network ros-net Creating 
+ Network ros-net Created 
+ Container gazebo-server Creating 
+ Container gazebo-server Created 
+ Container robot4 Creating 
+ Container robot2 Creating 
+ Container robot3 Creating 
+ Container robot1 Creating 
+ Container robot3 Created 
+ Container robot2 Created 
+ Container robot1 Created 
+ Container robot4 Created 
+ Container gazebo-server Starting 
+ Container gazebo-server Started 
+ Container robot2 Starting 
+ Container robot4 Starting 
+ Container robot1 Starting 
+ Container robot3 Starting 
+ Container robot4 Started 
+ Container robot1 Started 
+ Container robot2 Started 
+ Container robot3 Started 
+ Network secaas-net Creating 
+ Network secaas-net Created 
+ Container attestation-db Creating 
+ Container attestation-db Created 
+ Container secaas Creating 
+ Container secaas Created 
+ Container attestation-db Starting 
+ Container attestation-db Started 
+ Container secaas Starting 
+ Container secaas Started 
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+100   429  100   429    0     0  26835      0 --:--:-- --:--:-- --:--:-- 28600
+ Network mon-net Creating 
+ Network mon-net Created 
+ Container docker-stats-collector Creating 
+ Container docker-stats-collector Created 
+ Container docker-stats-collector Starting 
+ Container docker-stats-collector Started 
+ Network ros2-b-mutra_default Creating 
+ Network ros2-b-mutra_default Created 
+ Container robot4-sidecar Creating 
+ Container robot1-sidecar Creating 
+ Container robot2-sidecar Creating 
+ Container robot3-sidecar Creating 
+ Container robot4-sidecar Created 
+ Container robot3-sidecar Created 
+ Container robot2-sidecar Created 
+ Container robot1-sidecar Created 
+ Container robot4-sidecar Starting 
+ Container robot1-sidecar Starting 
+ Container robot2-sidecar Starting 
+ Container robot3-sidecar Starting 
+ Container robot4-sidecar Started 
+ Container robot2-sidecar Started 
+ Container robot3-sidecar Started 
+ Container robot1-sidecar Started 
+ Container orchestrator Creating 
+ Container bag-recorder Creating 
+ Container orchestrator Created 
+ Container bag-recorder Created 
+ Container bag-recorder Starting 
+ Container orchestrator Starting 
+ Container orchestrator Started 
+ Container bag-recorder Started 
